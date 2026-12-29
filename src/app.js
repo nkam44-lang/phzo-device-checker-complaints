@@ -1,5 +1,6 @@
 // Express app: JSON API under /api plus the single-page front end from web/index.html.
 const fs = require('fs');
+const crypto = require('crypto');
 const path = require('path');
 const express = require('express');
 const cookieSession = require('cookie-session');
@@ -17,8 +18,6 @@ const ENUMS = {
   priority: L.priorities, status: L.statuses, resolution_code: L.resolutions.map(x => x[0])
 };
 
-if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) console.warn('SESSION_SECRET is not set: sign-ins will not be secure.');
-
 const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
@@ -28,23 +27,31 @@ app.use((req, res, next) => {
 });
 app.use(express.json({ limit: '200kb' }));
 app.use((req, res, next) => { if (!req.body || typeof req.body !== 'object') req.body = {}; next(); });
-app.use(cookieSession({
-  name: 'dcc', keys: [process.env.SESSION_SECRET || 'dev-only-not-secret'],
-  httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', maxAge: 10 * 3600 * 1000
-}));
+// Liveness check; answers before the database is touched.
+app.get('/api/health', (req, res) => res.json({ ok: true, database: !!(process.env.DATABASE_URL || process.env.POSTGRES_URL) }));
 
-// Liveness check for Render; answers before the database is touched.
-app.get('/api/health', (req, res) => res.json({ ok: true, database: !!process.env.DATABASE_URL, secret: !!process.env.SESSION_SECRET }));
-
-// Refuse to run without the settings that keep sign-ins safe.
 app.use('/api', (req, res, next) => {
-  if (!process.env.DATABASE_URL) return res.status(503).json({ error: 'The app is not connected to its database yet. Add DATABASE_URL in the hosting settings.' });
-  if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) return res.status(503).json({ error: 'The app is missing SESSION_SECRET. Add it in the hosting settings.' });
+  if (!(process.env.DATABASE_URL || process.env.POSTGRES_URL)) return res.status(503).json({ error: 'The app is not connected to its database yet. Add the database in the hosting settings.' });
   next();
 });
 
 let ready = null;
 app.use('/api', (req, res, next) => { (ready ||= init().catch(e => { ready = null; throw e; })).then(() => next(), next); });
+
+// Sign-in cookies are signed with SESSION_SECRET if set; otherwise with a random
+// key the app makes once and keeps in the database, so no one has to create it.
+let sessionMw = null;
+async function sessionMiddleware() {
+  if (sessionMw) return sessionMw;
+  let key = process.env.SESSION_SECRET;
+  if (!key) {
+    await q("INSERT INTO settings (key,value) VALUES ('session_secret',$1) ON CONFLICT (key) DO NOTHING", [crypto.randomBytes(32).toString('hex')]);
+    key = (await q("SELECT value FROM settings WHERE key='session_secret'")).rows[0].value;
+  }
+  sessionMw = cookieSession({ name: 'dcc', keys: [key], httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', maxAge: 10 * 3600 * 1000 });
+  return sessionMw;
+}
+app.use('/api', (req, res, next) => { sessionMiddleware().then(mw => mw(req, res, next), next); });
 
 // State-changing requests must be JSON (with sameSite cookies this blocks cross-site form posts).
 app.use('/api', (req, res, next) => {

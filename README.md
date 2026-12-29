@@ -38,8 +38,8 @@ The first start creates the developer account from `ADMIN_EMAIL` and `ADMIN_PASS
 
 | Variable | Needed | What it is |
 |---|---|---|
-| `DATABASE_URL` | yes | PostgreSQL connection string |
-| `SESSION_SECRET` | yes | Long random string used to sign the sign-in cookie |
+| `DATABASE_URL` | yes | PostgreSQL connection string (`POSTGRES_URL` also works) |
+| `SESSION_SECRET` | no | Long random string used to sign the sign-in cookie. If it is not set, the app makes a random one once and keeps it in the database |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | first start | The developer account (password at least 8 characters) |
 | `ADMIN_NAME` | no | Name shown for the developer account |
 | `INBOX_EMAIL` | no | The NCC mailbox complaints arrive at; filled in on new complaints |
@@ -54,7 +54,7 @@ The live app runs as a free Render web service connected to a free Neon PostgreS
 
 ## Deploy on Vercel
 
-Import the repository on vercel.com, add a Postgres database (for example Neon from the Vercel marketplace) so `DATABASE_URL` is set, and add `SESSION_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `INBOX_EMAIL` and `NODE_ENV=production`. `vercel.json` sends every request to the Express app in `api/index.js`.
+Import the repository on vercel.com (or let Claude create the project), then open the project's **Storage** tab and create a Neon Postgres database connected to it; that sets `DATABASE_URL` (or `POSTGRES_URL`, which the app also reads). Add `ADMIN_EMAIL` and `ADMIN_PASSWORD` under **Settings > Environment Variables** and redeploy. `vercel.json` sends every request to the Express app in `api/index.js`.
 
 ## Files
 
@@ -65,5 +65,5 @@ Import the repository on vercel.com, add a Postgres database (for example Neon f
 ## Before real use
 
 - Personal data: complaints hold subscribers' names, phone numbers, emails and IMEIs. Keep the database in a region and service your data protection rules allow, restrict who gets accounts, and agree how long records are kept.
-- Use HTTPS only (Render and Vercel do this for you) and a strong `SESSION_SECRET`.
+- Use HTTPS only (Render and Vercel do this for you).
 - Emails are logged by hand for now. Reading the NCC mailbox automatically would need access granted by NCC IT.
