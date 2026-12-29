@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PHZO device checker complaints</title>
-<meta name="claude:search" content="A staff app for logging and resolving subscriber complaints about device registration and verification notices. Staff sign in, record each complaint received by email, assign it, and mark it resolved, with a daily worklist of overdue and new items. A developer-only dashboard shows how often complaints arrive by day, type, network and state. Looks like a stark black and white timetable with red highlights; a help desk or ticket tracker.">
+<meta name="claude:search" content="A staff app for logging and resolving subscriber complaints about device registration and verification notices. Staff enter a shared office passcode and pick their name, record each complaint received by email, assign it, and mark it resolved, with a daily worklist of overdue and new items. A developer-only dashboard shows how often complaints arrive by day, type, network and state. Looks like a stark black and white timetable with red highlights; a help desk or ticket tracker.">
 <!--APP_CONFIG-->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -201,8 +201,9 @@ function validate(c, isNew) {
 
 /* ---------- demo backend: runs in this browser with made-up data ---------- */
 const Demo = (() => {
-  const KEY = 'phzo-dcc-demo-v1', SKEY = 'phzo-dcc-uid';
-  let db = null, uid = null;
+  const KEY = 'phzo-dcc-demo-v1', SKEY = 'phzo-dcc-uid', OKEY = 'phzo-dcc-office', VKEY = 'phzo-dcc-via';
+  let db = null, uid = null, officeAt = null, via = null;
+  const OFFICE = 'PHZO2026';
   const PW = 'Demo@2026';
   function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   function seed() {
@@ -286,14 +287,17 @@ const Demo = (() => {
         complaints.push(c);
       }
     }
-    return { v: 1, staff, complaints, audit, seq: n, nextStaff: 6 };
+    return { v: 1, staff, complaints, audit, seq: n, nextStaff: 6, office: { code: OFFICE, at: new Date(Date.now() - 864e5).toISOString() } };
   }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { } };
-  function load() { try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) { db = null; } if (!db || db.v !== 1) { db = seed(); save(); } try { uid = +sessionStorage.getItem(SKEY) || null; } catch (e) { } }
+  function load() { try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) { db = null; } if (!db || db.v !== 1) { db = seed(); save(); } if (!db.office) db.office = { code: OFFICE, at: new Date().toISOString() }; try { uid = +sessionStorage.getItem(SKEY) || null; officeAt = +sessionStorage.getItem(OKEY) || null; via = sessionStorage.getItem(VKEY) || null; } catch (e) { } }
+  const ss = (k, v) => { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch (e) { } };
+  const officeOpen = () => !!(db.office && officeAt && +new Date(db.office.at) <= officeAt);
   const me = () => db.staff.find(s => s.id === uid && s.active) || null;
   const need = role => { const m = me(); if (!m) throw new Error('Please sign in again.'); if (role && m.role !== role) throw new Error('Only the developer account can open this.'); return m; };
   const nameOf = id => (db.staff.find(s => s.id === +id) || {}).full_name || '';
-  const pub = s => ({ id: s.id, staff_no: s.staff_no, full_name: s.full_name, email: s.email, unit: s.unit, role: s.role, active: s.active, created_at: s.created_at, last_login_at: s.last_login_at });
+  const pub = s => ({ id: s.id, staff_no: s.staff_no, full_name: s.full_name, email: s.email || '', unit: s.unit, role: s.role, active: s.active, has_password: !!s.pw, created_at: s.created_at, last_login_at: s.last_login_at, via: s.id === uid ? via || 'password' : undefined });
+  const officeStaff = () => db.staff.filter(s => s.active && s.role === 'staff').map(s => ({ id: s.id, full_name: s.full_name })).sort((a, b) => a.full_name.localeCompare(b.full_name));
   const withNames = c => ({ ...c, assigned_name: nameOf(c.assigned_to), created_name: nameOf(c.created_by), resolved_name: nameOf(c.resolved_by) });
   const log = (action, complaint_id, changes, note, sid) => db.audit.push({ id: db.audit.length + 1, at: new Date().toISOString(), staff_id: sid ?? uid, action, complaint_id: complaint_id || null, changes: changes || null, note: note || null });
   const FIELDS = ['received_at', 'channel', 'inbox_email', 'sender_email', 'complainant_name', 'msisdn', 'alt_phone', 'state', 'operator', 'device_make', 'device_model', 'imei1', 'imei2', 'notice_date', 'category', 'description', 'priority', 'status', 'assigned_to', 'resolution_code', 'resolution_notes', 'reply_sent'];
@@ -302,15 +306,28 @@ const Demo = (() => {
     reset() { db = seed(); save(); },
     restore(id) { uid = id || uid; try { sessionStorage.setItem(SKEY, uid || ''); } catch (e) { } },
     uid: () => uid,
-    async me() { return me() ? pub(me()) : null; },
-    async login(email, password) {
-      const s = db.staff.find(x => x.email.toLowerCase() === String(email).trim().toLowerCase());
-      if (!s || s.pw !== password || !s.active) { log('sign_in_failed', null, null, String(email).slice(0, 80), s ? s.id : null); save(); throw new Error(s && !s.active ? 'This account has been switched off. Ask the developer to switch it on.' : 'The email or password is not right.'); }
-      uid = s.id; s.last_login_at = new Date().toISOString(); log('sign_in'); save();
-      try { sessionStorage.setItem(SKEY, uid); } catch (e) { }
+    async me() { const m = me(); if (m && via === 'office' && (!officeOpen() || m.role !== 'staff')) { uid = null; ss(SKEY); return null; } return m ? pub(m) : null; },
+    async officeStatus() { return { set: !!db.office, unlocked: officeOpen(), staff: officeOpen() ? officeStaff() : [] }; },
+    async officeUnlock(code) {
+      if (!db.office) throw new Error('The developer has not set the office passcode yet.');
+      if (String(code) !== db.office.code) { log('office_failed', null, null, null, null); save(); throw new Error('That passcode is not right.'); }
+      officeAt = Date.now(); ss(OKEY, officeAt); log('office_unlock', null, null, null, null); save();
+      return { ok: true, staff: officeStaff() };
+    },
+    async officeEnter(id) {
+      if (!officeOpen()) throw new Error('Enter the office passcode first.');
+      const s = db.staff.find(x => x.id === +id && x.active && x.role === 'staff'); if (!s) throw new Error('Pick your name from the list.');
+      uid = s.id; via = 'office'; ss(SKEY, uid); ss(VKEY, via); s.last_login_at = new Date().toISOString(); log('office_enter'); save();
       return pub(s);
     },
-    async logout() { if (uid) { log('sign_out'); save(); } uid = null; try { sessionStorage.removeItem(SKEY); } catch (e) { } },
+    async setPasscode(code) { need('developer'); if (String(code).length < 6) throw new Error('The office passcode needs at least 6 characters.'); db.office = { code: String(code), at: new Date().toISOString() }; log('passcode_change'); save(); return { ok: true }; },
+    async login(email, password) {
+      const s = db.staff.find(x => (x.email || '').toLowerCase() === String(email).trim().toLowerCase());
+      if (!s || !s.pw || s.pw !== password || !s.active) { log('sign_in_failed', null, null, String(email).slice(0, 80), s ? s.id : null); save(); throw new Error(s && !s.active ? 'This account has been switched off. Ask the developer to switch it on.' : 'The email or password is not right.'); }
+      uid = s.id; via = 'password'; ss(SKEY, uid); ss(VKEY, via); s.last_login_at = new Date().toISOString(); log('sign_in'); save();
+      return pub(s);
+    },
+    async logout(sw) { const keep = sw && via === 'office' && officeOpen(); if (uid) { log('sign_out'); save(); } uid = null; via = null; ss(SKEY); ss(VKEY); if (!keep) { officeAt = null; ss(OKEY); } },
     async staffList() { const m = need(); return db.staff.map(s => m.role === 'developer' ? pub(s) : { id: s.id, full_name: s.full_name, active: s.active }); },
     async complaints(f = {}) {
       need();
@@ -368,10 +385,12 @@ const Demo = (() => {
     },
     async addStaff(s) {
       need('developer');
-      if (!s.full_name || !s.email || !s.staff_no) throw new Error('Enter the name, staff number and email.');
-      if (!s.password || s.password.length < 8) throw new Error('The first password needs at least 8 characters.');
-      if (db.staff.some(x => x.email.toLowerCase() === s.email.toLowerCase())) throw new Error('Someone already uses that email.');
-      const n = { id: db.nextStaff++, staff_no: s.staff_no, full_name: s.full_name, email: s.email.trim(), unit: s.unit || '', role: s.role === 'developer' ? 'developer' : 'staff', active: true, pw: s.password, created_at: new Date().toISOString(), last_login_at: null };
+      s.email = (s.email || '').trim(); s.password = s.password || '';
+      if (!s.full_name || !s.staff_no) throw new Error('Enter the name and staff number.');
+      if (s.role === 'developer' && (!s.email || s.password.length < 8)) throw new Error('A developer needs an email and a password of at least 8 characters.');
+      if (s.password && s.password.length < 8) throw new Error('The password needs at least 8 characters.');
+      if (s.email && db.staff.some(x => (x.email || '').toLowerCase() === s.email.toLowerCase())) throw new Error('Someone already uses that email.');
+      const n = { id: db.nextStaff++, staff_no: s.staff_no, full_name: s.full_name, email: s.email, unit: s.unit || '', role: s.role === 'developer' ? 'developer' : 'staff', active: true, pw: s.password || null, created_at: new Date().toISOString(), last_login_at: null };
       db.staff.push(n); log('staff_create', null, { staff: ['', n.full_name] }); save(); return pub(n);
     },
     async editStaff(id, p) {
@@ -380,6 +399,7 @@ const Demo = (() => {
       if (s.id === m.id && (p.active === false || (p.role && p.role !== 'developer'))) throw new Error('You cannot switch off or demote your own developer account.');
       const ch = {};
       if ('active' in p && p.active !== s.active) { ch.active = [s.active, p.active]; s.active = p.active; }
+      if (p.role === 'developer' && s.role !== 'developer' && (!s.email || !(s.pw || p.password))) throw new Error('Give this person an email and a password before making them a developer.');
       if (p.role && p.role !== s.role) { ch.role = [s.role, p.role]; s.role = p.role; }
       if (p.password) { if (p.password.length < 8) throw new Error('The new password needs at least 8 characters.'); s.pw = p.password; ch.password = ['', 'reset']; }
       log('staff_update', null, ch, s.full_name); save(); return pub(s);
@@ -393,7 +413,7 @@ const Server = (() => {
   async function req(method, url, body) {
     const r = await fetch('/api' + url, { method, credentials: 'same-origin', headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => ({}));
-    if (r.status === 401 && url !== '/login' && url !== '/me') { state.me = null; render(); }
+    if (r.status === 401 && state.me && url !== '/login' && url !== '/me' && !url.startsWith('/office')) { state.me = null; state.office = null; render(); }
     if (!r.ok) throw new Error(j.error || 'Something went wrong (' + r.status + ').');
     return j;
   }
@@ -401,7 +421,11 @@ const Server = (() => {
   return {
     me: () => req('GET', '/me').then(j => j.user).catch(() => null),
     login: (email, password) => req('POST', '/login', { email, password }).then(j => j.user),
-    logout: () => req('POST', '/logout').catch(() => { }),
+    logout: sw => req('POST', '/logout', { switch: !!sw }).catch(() => { }),
+    officeStatus: () => req('GET', '/office').catch(e => ({ set: true, unlocked: false, staff: [], error: e.message })),
+    officeUnlock: code => req('POST', '/office/unlock', { passcode: code }),
+    officeEnter: id => req('POST', '/office/enter', { staff_id: id }).then(j => j.user),
+    setPasscode: code => req('PUT', '/office/passcode', { passcode: code }),
     staffList: () => req('GET', '/staff'),
     complaints: f => req('GET', '/complaints' + qs(f)),
     complaint: id => req('GET', '/complaints/' + encodeURIComponent(id)),
@@ -417,7 +441,7 @@ const Server = (() => {
 const API = DEMO ? Demo : Server;
 
 /* ---------- state ---------- */
-const state = { me: null, view: 'today', filters: { q: '', status: 'active', category: '', operator: '', assigned: '' }, range: 30, openId: null, draft: null, staff: [] };
+const state = { me: null, view: 'today', filters: { q: '', status: 'active', category: '', operator: '', assigned: '' }, range: 30, openId: null, draft: null, staff: [], office: null, entry: 'office' };
 const app = document.getElementById('app');
 const isDev = () => state.me && state.me.role === 'developer';
 window.claude?.hot?.snapshot?.(() => ({ uid: DEMO ? Demo.uid() : null, view: state.view, filters: state.filters, range: state.range, openId: state.openId, draft: state.draft }));
@@ -426,22 +450,44 @@ function toast(t) { const d = document.createElement('div'); d.className = 'toas
 
 /* ---------- sign in ---------- */
 function signInView() {
-  const k = todayKey();
-  const accts = DEMO ? [['developer@phzo.example', 'App Developer', 'Developer, sees the dashboard'], ['amaka.obi@phzo.example', 'Amaka Obi', 'Staff'], ['tonye.harry@phzo.example', 'Tonye Harry', 'Staff'], ['emem.udoh@phzo.example', 'Emem Udoh', 'Staff']] : [];
-  return `<main class="band"><div class="wrap signin">
-    <div><p class="hint" style="font-size:15px">NCC Port Harcourt Zonal Office</p>
-      <div class="big">Device<br>checker<br>complaints<span>.</span></div>
-      <p style="max-width:34em;margin-top:22px">Log every complaint about the device registration and verification notices, work it through, and close it the same or next day. Sign in with your own staff account so each entry carries your name.</p>
-      <p class="hint">${esc(fmtDay(k))} ${esc(k.slice(0, 4))}</p></div>
-    <div><form id="login" autocomplete="on" novalidate>
-      <h2>Staff sign-in</h2>
-      <label for="li_email">Staff email<input id="li_email" name="email" type="email" autocomplete="username" required></label>
+  const k = todayKey(), o = state.office || { set: true, unlocked: false, staff: [] };
+  let panel;
+  if (state.entry === 'dev') {
+    panel = `<form id="login" autocomplete="on" novalidate>
+      <h2>Developer sign-in</h2>
+      <label for="li_email">Email<input id="li_email" name="email" type="email" autocomplete="username" required></label>
       <label for="li_pw">Password<input id="li_pw" name="password" type="password" autocomplete="current-password" required></label>
       <div class="err" id="li_err" role="alert"></div>
       <button type="submit" id="li_go">Sign in</button>
-    </form>
-    ${DEMO ? `<div class="accts"><b>Demo accounts</b> <span class="hint">all use the password ${esc('Demo@2026')}. Tap one to fill it in.</span>
-      ${accts.map(a => `<button type="button" data-fill="${esc(a[0])}"><b>${esc(a[1])}</b><i class="${a[2].startsWith('Dev') ? 'dev' : ''}">${esc(a[2])}</i></button>`).join('')}</div>` : ''}
+      <button type="button" class="ghost" data-entry="office">Back to office entry</button>
+    </form>${DEMO ? `<p class="hint">Demo developer: developer@phzo.example with the password Demo@2026.</p>` : ''}`;
+  } else if (!o.set) {
+    panel = `<div class="sec"><h2>Office entry</h2><p>The office passcode has not been set yet. The developer sets it under Staff accounts after signing in.</p>${o.error ? `<p class="err">${esc(o.error)}</p>` : ''}</div>`;
+  } else if (!o.unlocked) {
+    panel = `<form id="unlock" novalidate>
+      <h2>Office entry</h2>
+      <label for="op_code">Office passcode<input id="op_code" name="passcode" type="password" autocomplete="off" required></label>
+      <div class="hint">The one passcode shared by PHZO staff.${DEMO ? ' In this demo it is PHZO2026.' : ''}</div>
+      <div class="err" id="op_err" role="alert">${o.error ? esc(o.error) : ''}</div>
+      <button type="submit" id="op_go">Continue</button>
+    </form>`;
+  } else {
+    panel = `<form id="pick" novalidate>
+      <h2>Who is logging?</h2>
+      <label for="op_who">Your name<select id="op_who" name="staff_id">${opts(o.staff.map(x => [x.id, x.full_name]), '', 'Pick your name')}</select></label>
+      <div class="hint">Your name goes on every complaint you log or change. If it is missing, ask the developer to add you.</div>
+      <div class="err" id="pk_err" role="alert"></div>
+      <button type="submit" id="pk_go">Start</button>
+      <button type="button" class="ghost" id="lockNow">Lock this computer</button>
+    </form>`;
+  }
+  return `<main class="band"><div class="wrap signin">
+    <div><p class="hint" style="font-size:15px">NCC Port Harcourt Zonal Office</p>
+      <div class="big">Device<br>checker<br>complaints<span>.</span></div>
+      <p style="max-width:34em;margin-top:22px">Log every complaint about the device registration and verification notices, work it through, and close it the same or next day. Enter the office passcode, then pick your name so each entry carries it.</p>
+      <p class="hint">${esc(fmtDay(k))} ${esc(k.slice(0, 4))}</p></div>
+    <div>${panel}
+    ${state.entry !== 'dev' ? `<p style="margin-top:22px"><button type="button" class="ghost small" data-entry="dev">Developer sign-in</button></p>` : ''}
     </div></div></main>`;
 }
 
@@ -454,7 +500,7 @@ function shell(inner) {
   <header class="top band"><div class="wrap">
     <div class="brand">Device checker complaints<small>NCC PHZO</small></div>
     <nav aria-label="Main">${items.map(([v, t]) => `<button type="button" data-view="${v}" class="${DEVNAV.some(d => d[0] === v) ? 'dev' : ''}"${state.view === v ? ' aria-current="page"' : ''}>${esc(t)}</button>`).join('')}</nav>
-    <div class="who"><span><b>${esc(state.me.full_name)}</b> · ${esc(state.me.role === 'developer' ? 'Developer' : 'Staff')}</span><button type="button" class="ghost small" id="signout">Sign out</button></div>
+    <div class="who"><span><b>${esc(state.me.full_name)}</b> · ${esc(state.me.role === 'developer' ? 'Developer' : 'Staff')}</span>${state.me.via === 'office' ? '<button type="button" class="ghost small" id="switchUser">Switch person</button><button type="button" class="ghost small" id="signout">Lock</button>' : '<button type="button" class="ghost small" id="signout">Sign out</button>'}</div>
   </div></header>
   <main class="band"><div class="wrap" id="view">${inner}</div></main>`;
 }
@@ -705,23 +751,28 @@ async function dashView() {
 /* ---------- developer: staff ---------- */
 async function staffView() {
   const list = await API.staffList();
+  const office = await API.officeStatus();
   return `<div class="bar"><div><p class="hint" style="margin:0 0 4px;color:var(--red);font-weight:600">Developer only</p><h1>Staff accounts</h1></div></div>
-  <p class="hint">Each PHZO staff member signs in with their own account. Switch an account off when someone leaves; their past entries keep their name.</p>
-  <table class="tbl stack" style="margin-top:10px"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Last sign-in</th><th>Account</th></tr></thead><tbody>
-  ${list.map(s => `<tr><td><b>${esc(s.full_name)}</b><span class="sub">${esc(s.staff_no)} · ${esc(s.unit)}</span></td><td>${esc(s.email)}</td>
+  <form id="ocform" class="sec" novalidate style="margin-top:14px"><div class="head"><h2>Office passcode</h2><p>${office.set ? 'Set. Changing it signs every staff member out.' : '<span class="late">Not set yet. Staff cannot get in until you set it.</span>'}</p></div>
+    <div class="grid"><label for="oc_new">${office.set ? 'New office passcode' : 'Office passcode'}<input id="oc_new" type="password" autocomplete="new-password"><span class="hint">At least 6 characters. Share it with PHZO staff in person.</span></label></div>
+    <div class="err" id="oc_err" role="alert"></div><button type="submit">${office.set ? 'Change passcode' : 'Set passcode'}</button></form>
+  <h2 style="margin-top:8px">People</h2>
+  <p class="hint">Staff get in with the office passcode and pick their name from this list. Developers sign in with email and password. Switch a person off when they leave; their past entries keep their name.</p>
+  <table class="tbl stack" style="margin-top:10px"><thead><tr><th>Name</th><th>Email and entry</th><th>Role</th><th>Last sign-in</th><th>Account</th></tr></thead><tbody>
+  ${list.map(s => `<tr><td><b>${esc(s.full_name)}</b><span class="sub">${esc(s.staff_no)} · ${esc(s.unit)}</span></td><td>${esc(s.email || 'None')}<span class="sub">${s.role === 'developer' ? 'Email and password' : 'Office passcode'}</span></td>
     <td><select aria-label="Role for ${esc(s.full_name)}" data-role="${esc(s.id)}" style="min-width:130px">${opts([['staff', 'Staff'], ['developer', 'Developer']], s.role)}</select></td>
     <td>${esc(s.last_login_at ? fmtDT(s.last_login_at) : 'Never')}</td>
-    <td style="white-space:nowrap"><button type="button" class="small ${s.active ? 'ghost' : ''}" data-toggle="${esc(s.id)}" data-on="${s.active}">${s.active ? 'Switch off' : 'Switch on'}</button> <button type="button" class="small ghost" data-pw="${esc(s.id)}">New password</button></td></tr>`).join('')}
+    <td style="white-space:nowrap"><button type="button" class="small ${s.active ? 'ghost' : ''}" data-toggle="${esc(s.id)}" data-on="${s.active}">${s.active ? 'Switch off' : 'Switch on'}</button> ${s.role === 'developer' ? `<button type="button" class="small ghost" data-pw="${esc(s.id)}">New password</button>` : ''}</td></tr>`).join('')}
   </tbody></table>
   <div id="pwbox"></div>
   <form id="sform" class="sec" style="margin-top:30px" novalidate><div class="head"><h2>Add a staff member</h2></div>
     <div class="grid">
       <label for="s_full_name">Full name<input id="s_full_name" name="full_name"></label>
       <label for="s_staff_no">Staff number<input id="s_staff_no" name="staff_no"></label>
-      <label for="s_email">Staff email<input id="s_email" name="email" type="email"></label>
+      <label for="s_email">Email<input id="s_email" name="email" type="email"><span class="hint">Needed for developers only</span></label>
       <label for="s_unit">Unit<input id="s_unit" name="unit" placeholder="Consumer Affairs"></label>
       <label for="s_role">Role<select id="s_role" name="role">${opts([['staff', 'Staff'], ['developer', 'Developer']], 'staff')}</select></label>
-      <label for="s_pw">First password<input id="s_pw" name="password" type="password" autocomplete="new-password"><span class="hint">At least 8 characters. Share it with them in person.</span></label>
+      <label for="s_pw">Password<input id="s_pw" name="password" type="password" autocomplete="new-password"><span class="hint">Developers only, at least 8 characters. Staff use the office passcode.</span></label>
     </div>
     <div class="err" id="s_err" role="alert"></div><button type="submit">Add staff member</button></form>`;
 }
@@ -729,17 +780,17 @@ async function staffView() {
 /* ---------- developer: audit ---------- */
 async function auditView() {
   const list = await API.audit();
-  const what = { sign_in: 'Signed in', sign_in_failed: 'Failed sign-in', sign_out: 'Signed out', create: 'Logged complaint', update: 'Changed complaint', note: 'Added note', staff_create: 'Added staff', staff_update: 'Changed staff account' };
+  const what = { sign_in: 'Signed in with password', sign_in_failed: 'Failed sign-in', office_unlock: 'Office passcode entered', office_failed: 'Wrong office passcode', office_enter: 'Picked name and started', passcode_change: 'Changed office passcode', sign_out: 'Signed out', create: 'Logged complaint', update: 'Changed complaint', note: 'Added note', staff_create: 'Added staff', staff_update: 'Changed staff account' };
   return `<div class="bar"><div><p class="hint" style="margin:0 0 4px;color:var(--red);font-weight:600">Developer only</p><h1>Audit log</h1></div></div>
   <p class="hint">The latest 300 actions. Entries are never edited or removed.</p>
   <table class="tbl stack"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Complaint</th><th>Details</th></tr></thead><tbody>
-  ${list.map(a => `<tr><td style="white-space:nowrap">${esc(fmtDT(a.at))}</td><td>${esc(a.staff_name || 'Unknown')}</td><td${a.action === 'sign_in_failed' ? ' class="late"' : ''}>${esc(what[a.action] || a.action)}</td><td>${esc(a.ref_no)}</td>
+  ${list.map(a => `<tr><td style="white-space:nowrap">${esc(fmtDT(a.at))}</td><td>${esc(a.staff_name || 'Unknown')}</td><td${/failed/.test(a.action) ? ' class="late"' : ''}>${esc(what[a.action] || a.action)}</td><td>${esc(a.ref_no)}</td>
   <td>${esc(a.changes ? Object.entries(a.changes).map(([k, [o, n]]) => `${fieldName(k)}: ${showVal(k, o)} → ${showVal(k, n)}`).join('; ') : '')}${a.note ? ' “' + esc(a.note) + '”' : ''}</td></tr>`).join('')}</tbody></table>`;
 }
 
 /* ---------- render + events ---------- */
 async function render() {
-  if (!state.me) { app.innerHTML = signInView(); bindSignIn(); return; }
+  if (!state.me) { if (!state.office) state.office = await API.officeStatus(); app.innerHTML = signInView(); bindSignIn(); return; }
   if (DEVNAV.some(d => d[0] === state.view) && !isDev()) state.view = 'today';
   try { state.staff = await API.staffList(); } catch (e) { state.staff = []; }
   let inner = '';
@@ -751,21 +802,29 @@ async function render() {
   bindShell();
 }
 function bindSignIn() {
-  const f = document.getElementById('login');
-  document.querySelectorAll('[data-fill]').forEach(b => b.onclick = () => { f.elements.email.value = b.dataset.fill; f.elements.password.value = 'Demo@2026'; f.elements.password.focus(); });
-  f.onsubmit = async e => {
-    e.preventDefault();
-    const err = document.getElementById('li_err'), btn = document.getElementById('li_go');
+  document.querySelectorAll('[data-entry]').forEach(b => b.onclick = () => { state.entry = b.dataset.entry; render(); });
+  const busy = async (btnId, errId, fn) => {
+    const err = document.getElementById(errId), btn = document.getElementById(btnId);
     err.textContent = ''; btn.disabled = true;
-    try { state.me = await API.login(f.elements.email.value, f.elements.password.value); state.view = 'today'; await render(); }
-    catch (x) { err.textContent = x.message; btn.disabled = false; }
+    try { await fn(); } catch (x) { err.textContent = x.message; btn.disabled = false; }
   };
+  const f = document.getElementById('login');
+  if (f) f.onsubmit = e => { e.preventDefault(); busy('li_go', 'li_err', async () => { state.me = await API.login(f.elements.email.value, f.elements.password.value); state.view = 'today'; state.entry = 'office'; await render(); }); };
+  const u = document.getElementById('unlock');
+  if (u) { u.elements.passcode.focus(); u.onsubmit = e => { e.preventDefault(); busy('op_go', 'op_err', async () => { const r = await API.officeUnlock(u.elements.passcode.value); state.office = { set: true, unlocked: true, staff: r.staff }; await render(); }); }; }
+  const p = document.getElementById('pick');
+  if (p) {
+    p.onsubmit = e => { e.preventDefault(); busy('pk_go', 'pk_err', async () => { if (!p.elements.staff_id.value) throw new Error('Pick your name first.'); state.me = await API.officeEnter(p.elements.staff_id.value); state.view = 'today'; await render(); }); };
+    document.getElementById('lockNow').onclick = async () => { await API.logout(false); state.office = null; render(); };
+  }
 }
 function bindShell() {
   document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { state.view = b.dataset.view; closeDetail(); render(); });
-  document.getElementById('signout').onclick = async () => { await API.logout(); state.me = null; closeDetail(); render(); };
+  document.getElementById('signout').onclick = async () => { await API.logout(false); state.me = null; state.office = null; closeDetail(); render(); };
+  const sw = document.getElementById('switchUser');
+  if (sw) sw.onclick = async () => { await API.logout(true); state.me = null; state.office = null; state.draft = null; closeDetail(); render(); };
   const rd = document.getElementById('resetDemo');
-  if (rd) rd.onclick = async () => { if (rd.dataset.sure) { const id = state.me.id; Demo.reset(); Demo.restore(id); state.me = await Demo.me(); state.draft = null; toast('Sample data reset'); render(); } else { rd.dataset.sure = 1; rd.textContent = 'Press again to wipe your changes'; } };
+  if (rd) rd.onclick = async () => { if (rd.dataset.sure) { const id = state.me.id; Demo.reset(); Demo.restore(id); state.me = await Demo.me(); if (!state.me) { state.office = null; return render(); } state.draft = null; toast('Sample data reset'); render(); } else { rd.dataset.sure = 1; rd.textContent = 'Press again to wipe your changes'; } };
   document.querySelectorAll('[data-open]').forEach(tr => { tr.onclick = () => openDetail(tr.dataset.open); tr.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(tr.dataset.open); } }; });
   const cs = document.getElementById('copySum');
   if (cs) cs.onclick = () => navigator.clipboard.writeText(state.summary).then(() => toast('Day summary copied'), () => toast('Copy did not work here. Select and copy the numbers instead.'));
@@ -799,6 +858,8 @@ function bindShell() {
     document.getElementById('pw_new').focus();
     document.getElementById('pwf').onsubmit = async e => { e.preventDefault(); try { await API.editStaff(s.id, { password: document.getElementById('pw_new').value }); box.innerHTML = ''; toast('Password changed'); } catch (x) { document.getElementById('pw_err').textContent = x.message; } };
   });
+  const oc = document.getElementById('ocform');
+  if (oc) oc.onsubmit = async e => { e.preventDefault(); try { await API.setPasscode(document.getElementById('oc_new').value); toast('Office passcode saved'); render(); } catch (x) { document.getElementById('oc_err').textContent = x.message; } };
   const sf = document.getElementById('sform');
   if (sf) sf.onsubmit = async e => { e.preventDefault(); try { await API.addStaff(Object.fromEntries(new FormData(sf))); toast('Staff member added'); render(); } catch (x) { document.getElementById('s_err').textContent = x.message; } };
 }

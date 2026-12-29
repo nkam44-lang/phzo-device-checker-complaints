@@ -4,7 +4,8 @@ A staff app for the NCC Port Harcourt Zonal Office to log and resolve complaints
 
 ## What it does
 
-- **Sign-in tab.** Every PHZO staff member signs in with their own account before they can see or enter anything. Passwords are stored as bcrypt hashes. Failed sign-ins are recorded, and eight wrong tries in 15 minutes lock that email out for 15 minutes. Signing out, a password reset or switching an account off ends that person's sessions.
+- **Office entry.** Staff open the app, type the one shared PHZO office passcode, then pick their name from the list, so every entry still carries their name. There are no staff passwords. "Switch person" lets the next colleague pick their name on the same computer; "Lock" asks for the passcode again. The developer sets and changes the passcode under **Staff accounts**, and changing it signs every staff member out. Wrong passcodes are recorded, and eight wrong tries in 15 minutes from one address are blocked for 15 minutes.
+- **Developer sign-in.** Developers sign in with their own email and password (stored as bcrypt hashes) through the "Developer sign-in" button. The office passcode never opens a developer account.
 - **Today.** The daily worklist: overdue complaints (still open and received before yesterday), complaints assigned to you, unassigned ones and today's intake, with a button that copies a short day summary.
 - **All complaints.** Search by reference, name, phone number, IMEI, email or device model, and filter by status, type, network and staff member.
 - **Log a complaint.** Received date and time, channel, the NCC mailbox it came to, complainant details, network, state, device make and model, IMEI 1 and 2 (with a check-digit test), the date the SMS notice came, complaint type, priority, assignment and a first note. Each complaint gets a reference like `PHZO-DC-2026-00042`.
@@ -17,7 +18,8 @@ PostgreSQL. `schema.sql` creates everything and is safe to run again; the app ru
 
 | Table | Holds |
 |---|---|
-| `staff` | Staff accounts: staff number, name, email, unit, role (`staff` or `developer`), password hash, on or off, last sign-in |
+| `staff` | People: staff number, name, unit, role (`staff` or `developer`), on or off, last entry. Email and password hash are only needed for developers |
+| `settings` | The office passcode, stored as a bcrypt hash, with the time it last changed |
 | `complaints` | One row per complaint: reference, received time, channel, NCC inbox, complainant name, email and phone (MSISDN), state, network, device make and model, IMEI 1 and 2, notice date, type, description, priority, status, assigned staff, resolution code and notes, reply sent, resolved time and by whom, created by, timestamps |
 | `audit_log` | Every sign-in, failed sign-in, sign-out, complaint change (as old and new values) and staff account change. Rows are only added, never edited |
 | `complaint_categories`, `resolution_codes`, `operators` | The drop-down lists, filled from `src/lookups.js` |
@@ -30,7 +32,7 @@ Statuses: open, in progress, escalated, resolved, closed. A complaint counts as 
 2. Copy `.env.example` to `.env` and fill it in (or set the same variables in your shell).
 3. `npm install`, then `npm start`, and open http://localhost:3000.
 
-The first start creates the developer account from `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Sign in with it and add staff under **Staff accounts**.
+The first start creates the developer account from `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Press **Developer sign-in**, sign in with it, set the office passcode and add staff names under **Staff accounts**.
 
 ## Settings
 
@@ -41,7 +43,7 @@ The first start creates the developer account from `ADMIN_EMAIL` and `ADMIN_PASS
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | first start | The developer account (password at least 8 characters) |
 | `ADMIN_NAME` | no | Name shown for the developer account |
 | `INBOX_EMAIL` | no | The NCC mailbox complaints arrive at; filled in on new complaints |
-| `SEED_SAMPLE_DATA`, `DEMO_PASSWORD` | no | Set `SEED_SAMPLE_DATA=true` and a `DEMO_PASSWORD` once to load made-up staff and complaints for a demo. Leave it off for real use |
+| `SEED_SAMPLE_DATA`, `DEMO_PASSWORD` | no | Set `SEED_SAMPLE_DATA=true` and a `DEMO_PASSWORD` once to load made-up staff and complaints for a demo (the demo password also becomes the office passcode). Leave it off for real use |
 | `NODE_ENV` | yes | `production` on a server (makes the cookie secure) |
 
 ## Deploy on Render

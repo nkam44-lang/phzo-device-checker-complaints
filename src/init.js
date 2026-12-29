@@ -53,6 +53,7 @@ async function seedSample(c) {
       ON CONFLICT (email) DO UPDATE SET full_name=EXCLUDED.full_name RETURNING id`, [no, name, email, unit, hash]);
     ids.push(r.rows[0].id);
   }
+  await c.query("INSERT INTO settings (key,value,updated_at) VALUES ('office_passcode',$1,$2) ON CONFLICT (key) DO NOTHING", [hash, new Date()]);
   let seed = 20261229;
   const r = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   const pick = a => a[Math.floor(r() * a.length)];

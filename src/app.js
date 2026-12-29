@@ -110,13 +110,25 @@ async function auth(req, res, next) {
   if (!id) return bad(res, 'Please sign in.', 401);
   const { rows } = await q('SELECT id,staff_no,full_name,email,unit,role,active,sessions_reset_at FROM staff WHERE id=$1', [id]);
   const r = rows[0];
-  if (!r || !r.active || (r.sessions_reset_at && +r.sessions_reset_at > (req.session.at || 0))) { req.session = null; return bad(res, 'Please sign in again.', 401); }
+  const stale = r && r.sessions_reset_at && +r.sessions_reset_at > (req.session.at || 0);
+  const viaOffice = req.session.via === 'office';
+  const o = viaOffice ? await officeState() : null;
+  const passcodeChanged = viaOffice && (!o.set || +o.at > (req.session.office_at || 0));
+  if (!r || !r.active || stale || passcodeChanged || (viaOffice && r.role !== 'staff')) { req.session = null; return bad(res, 'Please sign in again.', 401); }
   delete r.sessions_reset_at;
   req.user = r;
   next();
 }
+async function officeState() {
+  const { rows } = await q("SELECT value, updated_at FROM settings WHERE key='office_passcode'");
+  return rows[0] ? { set: true, hash: rows[0].value, at: rows[0].updated_at } : { set: false };
+}
+const officeOpen = async req => {
+  const o = await officeState();
+  return o.set && req.session && req.session.office_at && +o.at <= req.session.office_at && Date.now() - req.session.office_at < 12 * 3600 * 1000;
+};
 const developer = (req, res, next) => req.user.role === 'developer' ? next() : bad(res, 'Only the developer account can open this.', 403);
-const pubStaff = s => ({ id: s.id, staff_no: s.staff_no, full_name: s.full_name, email: s.email, unit: s.unit || '', role: s.role, active: s.active, created_at: s.created_at, last_login_at: s.last_login_at });
+const pubStaff = s => ({ id: s.id, staff_no: s.staff_no, full_name: s.full_name, email: s.email || '', unit: s.unit || '', role: s.role, active: s.active, has_password: !!s.password_hash, created_at: s.created_at, last_login_at: s.last_login_at });
 
 const api = express.Router();
 
@@ -126,7 +138,7 @@ api.post('/login', async (req, res) => {
   if (limited(key)) return bad(res, 'Too many tries. Wait 15 minutes and try again.', 429);
   const { rows } = await q('SELECT * FROM staff WHERE lower(email)=$1', [email]);
   const s = rows[0];
-  const ok = await bcrypt.compare(pw, s ? s.password_hash : DUMMY_HASH) && !!s; // same work whether or not the email exists
+  const ok = await bcrypt.compare(pw, (s && s.password_hash) || DUMMY_HASH) && !!(s && s.password_hash); // same work whether or not the email exists
   if (!ok || !s.active) {
     tries.get(key).push(Date.now());
     await audit({ query: q }, s ? s.id : null, 'sign_in_failed', null, null, email.slice(0, 80));
@@ -136,17 +148,61 @@ api.post('/login', async (req, res) => {
   req.session = { uid: s.id, at: Date.now() };
   await q('UPDATE staff SET last_login_at=now() WHERE id=$1', [s.id]);
   await audit({ query: q }, s.id, 'sign_in');
-  res.json({ user: pubStaff(s) });
+  res.json({ user: { ...pubStaff(s), via: 'password' } });
 });
+// Sign out. {switch:true} from an office session keeps the office unlocked so the
+// next person can pick their name; otherwise the browser is locked again.
 api.post('/logout', async (req, res) => {
+  const keep = req.body.switch === true && req.session && req.session.via === 'office' && await officeOpen(req) ? req.session.office_at : null;
   if (req.session && req.session.uid) {
     await q('UPDATE staff SET sessions_reset_at=$2 WHERE id=$1', [req.session.uid, new Date()]);
     await audit({ query: q }, req.session.uid, 'sign_out');
   }
-  req.session = null;
+  req.session = keep ? { office_at: keep } : null;
   res.json({ ok: true });
 });
-api.get('/me', auth, (req, res) => res.json({ user: req.user }));
+
+/* ---------- shared office passcode ---------- */
+api.get('/office', async (req, res) => {
+  const o = await officeState();
+  const unlocked = await officeOpen(req);
+  const staff = unlocked ? (await q("SELECT id, full_name FROM staff WHERE active AND role='staff' ORDER BY full_name")).rows : [];
+  res.json({ set: o.set, unlocked, staff });
+});
+api.post('/office/unlock', async (req, res) => {
+  const key = 'office|' + req.ip;
+  if (limited(key)) return bad(res, 'Too many tries. Wait 15 minutes and try again.', 429);
+  const o = await officeState();
+  if (!o.set) return bad(res, 'The developer has not set the office passcode yet.', 409);
+  if (!(await bcrypt.compare(String(req.body.passcode || ''), o.hash))) {
+    tries.get(key).push(Date.now());
+    await audit({ query: q }, null, 'office_failed');
+    return bad(res, 'That passcode is not right.', 401);
+  }
+  tries.delete(key);
+  req.session = { office_at: Date.now() };
+  await audit({ query: q }, null, 'office_unlock');
+  const staff = (await q("SELECT id, full_name FROM staff WHERE active AND role='staff' ORDER BY full_name")).rows;
+  res.json({ ok: true, staff });
+});
+api.post('/office/enter', async (req, res) => {
+  if (!(await officeOpen(req))) return bad(res, 'Enter the office passcode first.', 401);
+  const { rows } = await q("SELECT * FROM staff WHERE id=$1 AND active AND role='staff'", [parseInt(req.body.staff_id, 10) || 0]);
+  const s = rows[0]; if (!s) return bad(res, 'Pick your name from the list.');
+  const office_at = req.session.office_at;
+  req.session = { uid: s.id, at: Date.now(), via: 'office', office_at };
+  await q('UPDATE staff SET last_login_at=now() WHERE id=$1', [s.id]);
+  await audit({ query: q }, s.id, 'office_enter');
+  res.json({ user: { ...pubStaff(s), via: 'office' } });
+});
+api.put('/office/passcode', auth, developer, async (req, res) => {
+  const p = String(req.body.passcode || '');
+  if (p.length < 6) return bad(res, 'The office passcode needs at least 6 characters.');
+  await q("INSERT INTO settings (key,value,updated_at) VALUES ('office_passcode',$1,$2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=EXCLUDED.updated_at", [await bcrypt.hash(p, 10), new Date()]);
+  await audit({ query: q }, req.user.id, 'passcode_change');
+  res.json({ ok: true });
+});
+api.get('/me', auth, (req, res) => res.json({ user: { ...req.user, via: req.session.via || 'password' } }));
 
 /* ---------- staff ---------- */
 api.get('/staff', auth, async (req, res) => {
@@ -155,11 +211,13 @@ api.get('/staff', auth, async (req, res) => {
 });
 api.post('/staff', auth, developer, async (req, res) => {
   const b = req.body, s = { full_name: String(b.full_name || '').trim(), staff_no: String(b.staff_no || '').trim(), email: String(b.email || '').trim().toLowerCase(), unit: String(b.unit || '').trim(), role: b.role === 'developer' ? 'developer' : 'staff' };
-  if (!s.full_name || !s.staff_no || !s.email) return bad(res, 'Enter the name, staff number and email.');
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s.email)) return bad(res, 'That email looks incomplete.');
-  if (String(b.password || '').length < 8) return bad(res, 'The first password needs at least 8 characters.');
+  if (!s.full_name || !s.staff_no) return bad(res, 'Enter the name and staff number.');
+  if (s.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s.email)) return bad(res, 'That email looks incomplete.');
+  const pw = String(b.password || '');
+  if (s.role === 'developer' && (!s.email || pw.length < 8)) return bad(res, 'A developer needs an email and a password of at least 8 characters.');
+  if (pw && pw.length < 8) return bad(res, 'The password needs at least 8 characters.');
   try {
-    const { rows } = await q('INSERT INTO staff (staff_no,full_name,email,unit,role,password_hash) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *', [s.staff_no, s.full_name, s.email, s.unit, s.role, await bcrypt.hash(String(b.password), 10)]);
+    const { rows } = await q('INSERT INTO staff (staff_no,full_name,email,unit,role,password_hash) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *', [s.staff_no, s.full_name, s.email || null, s.unit, s.role, pw ? await bcrypt.hash(pw, 10) : null]);
     await audit({ query: q }, req.user.id, 'staff_create', null, { staff: ['', s.full_name] });
     res.json(pubStaff(rows[0]));
   } catch (e) { if (e.code === '23505') return bad(res, 'Someone already uses that email or staff number.', 409); throw e; }
@@ -171,6 +229,7 @@ api.patch('/staff/:id', auth, developer, async (req, res) => {
   if (s.id === req.user.id && (b.active === false || (b.role && b.role !== 'developer'))) return bad(res, 'You cannot switch off or demote your own developer account.');
   const ch = {}, sets = [], vals = [];
   if (typeof b.active === 'boolean' && b.active !== s.active) { ch.active = [s.active, b.active]; vals.push(b.active); sets.push(`active=$${vals.length}`); }
+  if (b.role === 'developer' && s.role !== 'developer' && (!s.email || !(s.password_hash || b.password))) return bad(res, 'Give this person an email and a password before making them a developer.');
   if (b.role && ['staff', 'developer'].includes(b.role) && b.role !== s.role) { ch.role = [s.role, b.role]; vals.push(b.role); sets.push(`role=$${vals.length}`); }
   if (b.password) { if (String(b.password).length < 8) return bad(res, 'The new password needs at least 8 characters.'); vals.push(await bcrypt.hash(String(b.password), 10)); vals.push(new Date()); sets.push(`password_hash=$${vals.length - 1}`, `sessions_reset_at=$${vals.length}`); ch.password = ['', 'reset']; }
   if (!sets.length) return res.json(pubStaff(s));

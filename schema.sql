@@ -1,16 +1,17 @@
 -- PHZO device checker complaint database (PostgreSQL 14+)
 -- Safe to run more than once: every statement is idempotent.
 
--- Staff who sign in. role 'developer' is the only role that sees the dashboard,
--- staff accounts and the audit log.
+-- PHZO staff. Staff get in with the shared office passcode and pick their name;
+-- developers sign in with email and password. role 'developer' is the only role
+-- that sees the dashboard, staff accounts and the audit log.
 CREATE TABLE IF NOT EXISTS staff (
   id             SERIAL PRIMARY KEY,
   staff_no       TEXT NOT NULL UNIQUE,
   full_name      TEXT NOT NULL,
-  email          TEXT NOT NULL UNIQUE,
+  email          TEXT UNIQUE,                       -- needed for developer sign-in only
   unit           TEXT,
   role           TEXT NOT NULL DEFAULT 'staff' CHECK (role IN ('staff','developer')),
-  password_hash  TEXT NOT NULL,
+  password_hash  TEXT,                              -- developers only; staff use the office passcode
   active         BOOLEAN NOT NULL DEFAULT TRUE,
   created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
   last_login_at  TIMESTAMPTZ,
@@ -18,6 +19,15 @@ CREATE TABLE IF NOT EXISTS staff (
 );
 
 ALTER TABLE staff ADD COLUMN IF NOT EXISTS sessions_reset_at TIMESTAMPTZ;
+ALTER TABLE staff ALTER COLUMN email DROP NOT NULL;
+ALTER TABLE staff ALTER COLUMN password_hash DROP NOT NULL;
+
+-- App settings. 'office_passcode' holds the bcrypt hash of the shared office passcode.
+CREATE TABLE IF NOT EXISTS settings (
+  key         TEXT PRIMARY KEY,
+  value       TEXT NOT NULL,
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 
 -- Lookup tables keep the drop-down lists consistent and reportable.
 CREATE TABLE IF NOT EXISTS complaint_categories (
@@ -83,7 +93,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
   id            BIGSERIAL PRIMARY KEY,
   at            TIMESTAMPTZ NOT NULL DEFAULT now(),
   staff_id      INT REFERENCES staff(id),
-  action        TEXT NOT NULL,      -- sign_in, sign_in_failed, sign_out, create, update, note, staff_create, staff_update
+  action        TEXT NOT NULL,      -- office_unlock, office_failed, office_enter, sign_in, sign_in_failed, sign_out, create, update, note, staff_create, staff_update, passcode_change
   complaint_id  INT REFERENCES complaints(id),
   changes       JSONB,              -- {"status": ["open","resolved"], ...}
   note          TEXT
