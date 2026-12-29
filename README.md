@@ -1,0 +1,65 @@
+# PHZO device checker complaints
+
+A staff app for the NCC Port Harcourt Zonal Office to log and resolve complaints from subscribers about the device checker notices (the SMS asking them to register or verify their phone model before it is blacklisted). Most complaints arrive by email to an NCC address; staff log each one, work it, and resolve it the same or next day.
+
+## What it does
+
+- **Sign-in tab.** Every PHZO staff member signs in with their own account before they can see or enter anything. Passwords are stored as bcrypt hashes. Failed sign-ins are recorded, and eight wrong tries in 15 minutes lock that email out for 15 minutes. Signing out, a password reset or switching an account off ends that person's sessions.
+- **Today.** The daily worklist: overdue complaints (still open and received before yesterday), complaints assigned to you, unassigned ones and today's intake, with a button that copies a short day summary.
+- **All complaints.** Search by reference, name, phone number, IMEI, email or device model, and filter by status, type, network and staff member.
+- **Log a complaint.** Received date and time, channel, the NCC mailbox it came to, complainant details, network, state, device make and model, IMEI 1 and 2 (with a check-digit test), the date the SMS notice came, complaint type, priority, assignment and a first note. Each complaint gets a reference like `PHZO-DC-2026-00042`.
+- **Work and resolve.** Open any complaint to change status, reassign, record how it was resolved, tick that the reply went out and add working notes. Every change is kept in the complaint's history with who made it, when, and the old and new values.
+- **Developer only: Dashboard, Staff accounts, Audit log.** Only accounts with the `developer` role see these tabs, and the server refuses these API calls for anyone else. The dashboard shows complaints per day (per week for longer periods), busiest day, resolution rate, share resolved by the next day, median time to resolve, and breakdowns by type, network, state, weekday, channel and staff.
+
+## Database
+
+PostgreSQL. `schema.sql` creates everything and is safe to run again; the app runs it on every start.
+
+| Table | Holds |
+|---|---|
+| `staff` | Staff accounts: staff number, name, email, unit, role (`staff` or `developer`), password hash, on or off, last sign-in |
+| `complaints` | One row per complaint: reference, received time, channel, NCC inbox, complainant name, email and phone (MSISDN), state, network, device make and model, IMEI 1 and 2, notice date, type, description, priority, status, assigned staff, resolution code and notes, reply sent, resolved time and by whom, created by, timestamps |
+| `audit_log` | Every sign-in, failed sign-in, sign-out, complaint change (as old and new values) and staff account change. Rows are only added, never edited |
+| `complaint_categories`, `resolution_codes`, `operators` | The drop-down lists, filled from `src/lookups.js` |
+
+Statuses: open, in progress, escalated, resolved, closed. A complaint counts as overdue when it is still open, in progress or escalated and was received before yesterday (Lagos time).
+
+## Run it on your computer
+
+1. Install Node 18 or newer and PostgreSQL, and create an empty database.
+2. Copy `.env.example` to `.env` and fill it in (or set the same variables in your shell).
+3. `npm install`, then `npm start`, and open http://localhost:3000.
+
+The first start creates the developer account from `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Sign in with it and add staff under **Staff accounts**.
+
+## Settings
+
+| Variable | Needed | What it is |
+|---|---|---|
+| `DATABASE_URL` | yes | PostgreSQL connection string |
+| `SESSION_SECRET` | yes | Long random string used to sign the sign-in cookie |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | first start | The developer account (password at least 8 characters) |
+| `ADMIN_NAME` | no | Name shown for the developer account |
+| `INBOX_EMAIL` | no | The NCC mailbox complaints arrive at; filled in on new complaints |
+| `SEED_SAMPLE_DATA`, `DEMO_PASSWORD` | no | Set `SEED_SAMPLE_DATA=true` and a `DEMO_PASSWORD` once to load made-up staff and complaints for a demo. Leave it off for real use |
+| `NODE_ENV` | yes | `production` on a server (makes the cookie secure) |
+
+## Deploy on Render
+
+Push this folder to a GitHub repository, then in Render choose **New > Blueprint** and pick the repository. `render.yaml` creates the web service and a PostgreSQL database and generates `SESSION_SECRET`. Fill in `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `INBOX_EMAIL` when Render asks. Render's free database expires after about 30 days, so move to a paid database before real use.
+
+## Deploy on Vercel
+
+Import the repository on vercel.com, add a Postgres database (for example Neon from the Vercel marketplace) so `DATABASE_URL` is set, and add `SESSION_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `INBOX_EMAIL` and `NODE_ENV=production`. `vercel.json` sends every request to the Express app in `api/index.js`.
+
+## Files
+
+- `web/index.html`: the whole front end. With no server it runs as a self-contained prototype with sample data; when served by the app it talks to `/api`.
+- `src/app.js`: the API and sign-in rules. `src/init.js`: start-up, developer account and optional sample data. `src/db.js`: database pool. `src/lookups.js`: drop-down lists.
+- `server.js`: starts the app for Render or your computer. `api/index.js` and `vercel.json`: Vercel.
+
+## Before real use
+
+- Personal data: complaints hold subscribers' names, phone numbers, emails and IMEIs. Keep the database in a region and service your data protection rules allow, restrict who gets accounts, and agree how long records are kept.
+- Use HTTPS only (Render and Vercel do this for you) and a strong `SESSION_SECRET`.
+- Emails are logged by hand for now. Reading the NCC mailbox automatically would need access granted by NCC IT.

@@ -1,0 +1,17 @@
+{
+  "name": "phzo-device-checker-complaints",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Staff app for NCC PHZO to log and resolve device checker complaints, with a developer-only dashboard.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cookie-session": "^2.1.0",
+    "express": "^5.1.0",
+    "pg": "^8.13.0"
+  }
+}

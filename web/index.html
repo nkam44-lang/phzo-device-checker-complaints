@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PHZO device checker complaints</title>
+<meta name="claude:search" content="A staff app for logging and resolving subscriber complaints about device registration and verification notices. Staff sign in, record each complaint received by email, assign it, and mark it resolved, with a daily worklist of overdue and new items. A developer-only dashboard shows how often complaints arrive by day, type, network and state. Looks like a stark black and white timetable with red highlights; a help desk or ticket tracker.">
+<!--APP_CONFIG-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100,400;100,600;112,800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#000,#f1f1f1);--red:light-dark(#e4002b,#ff4361);--grey:light-dark(#666,#a0a0a0);--line:light-dark(#d6d6d6,#2c2c2c);--soft:light-dark(#f3f3f3,#191919);--ok:light-dark(#1f6b3a,#5fd08a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+h1,h2,h3{font-stretch:112%;font-weight:800;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,52px)}h2{font-size:clamp(24px,3vw,32px)}h3{font-size:19px}
+a{color:inherit}
+.band{padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.top{border-top:8px solid var(--ink);border-bottom:1px solid var(--line)}
+header.top .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:12px 0}
+.brand{font-stretch:112%;font-weight:800;font-size:19px;line-height:1.1}
+.brand small{display:block;font-weight:400;font-stretch:100%;font-size:13px;color:var(--grey)}
+nav{display:flex;flex-wrap:wrap;gap:4px;flex:1}
+nav button{background:none;border:0;border-bottom:3px solid transparent;color:var(--ink);font:600 15px Archivo,sans-serif;padding:10px 10px 7px;min-height:44px;cursor:pointer}
+nav button[aria-current=page]{border-bottom-color:var(--red)}
+nav .dev{color:var(--red)}
+.who{font-size:14px;color:var(--grey);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.who b{color:var(--ink)}
+button,.btn{font:600 15px Archivo,sans-serif;min-height:44px;padding:0 18px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer;border-radius:0}
+button.ghost{background:transparent;color:var(--ink)}
+button.red{background:var(--red);border-color:var(--red);color:#fff}
+button.small{min-height:36px;padding:0 12px;font-size:14px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+label{display:block;font-size:14px;font-weight:600}
+label span.req{color:var(--red)}
+input,select,textarea{display:block;width:100%;font:16px Archivo,sans-serif;color:var(--ink);background:var(--bg);border:1.5px solid var(--grey);border-radius:0;padding:9px 10px;min-height:44px;margin-top:4px}
+textarea{min-height:96px;resize:vertical}
+input[type=checkbox]{display:inline-block;width:22px;height:22px;min-height:0;margin:0 8px 0 0;vertical-align:middle;accent-color:var(--red)}
+.hint{font-size:13px;color:var(--grey);font-weight:400;margin-top:3px}
+.err{color:var(--red);font-size:14px;font-weight:600;min-height:1.4em}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:14px 18px}
+.grid .wide{grid-column:1/-1}
+main{padding-block:24px 64px}
+.demo{background:var(--soft);font-size:13px;color:var(--grey);padding:6px 0}
+.demo .wrap{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center}
+.demo button{min-height:30px;font-size:13px;padding:0 10px;border-width:1px}
+/* sign-in */
+.signin{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(24px,5vw,72px);align-items:start;padding-top:clamp(20px,5vw,64px)}
+.signin .big{font-size:clamp(64px,13vw,168px);font-stretch:112%;font-weight:800;line-height:.9;letter-spacing:-.02em}
+.signin .big span{color:var(--red)}
+.signin form{border-top:6px solid var(--ink);padding-top:18px;display:grid;gap:14px}
+.accts{border-top:1px solid var(--line);margin-top:18px;padding-top:12px;font-size:14px}
+.accts button{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;background:none;color:var(--ink);border:0;border-bottom:1px solid var(--line);padding:8px 0;min-height:44px;font-weight:400}
+.accts button b{font-weight:600}
+.accts button i{font-style:normal;color:var(--grey)}
+.accts button i.dev{color:var(--red)}
+@media(max-width:760px){.signin{grid-template-columns:minmax(0,1fr)}}
+/* today */
+.split{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:clamp(20px,4vw,56px)}
+@media(max-width:820px){.split{grid-template-columns:minmax(0,1fr)}}
+.nums{border-top:6px solid var(--ink)}
+.num{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 14px;align-items:baseline;border-bottom:1px solid var(--line);padding:10px 0}
+.num b{font-size:clamp(44px,6vw,72px);font-stretch:112%;font-weight:800;line-height:1}
+.num.alert b{color:var(--red)}
+.num span{font-size:15px;line-height:1.25}
+.sec{border-top:6px solid var(--ink);padding-top:12px;margin-bottom:34px}
+.sec .head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px}
+.sec .head p{margin:0;color:var(--grey);font-size:14px}
+.empty{color:var(--grey);padding:14px 0;border-bottom:1px solid var(--line)}
+/* tables */
+.tbl{width:100%;border-collapse:collapse;font-size:15px}
+.tbl th{text-align:left;font-size:13px;font-weight:600;color:var(--grey);border-bottom:2px solid var(--ink);padding:6px 8px 6px 0}
+.tbl td{border-bottom:1px solid var(--line);padding:9px 8px 9px 0;vertical-align:top}
+.tbl tr.row{cursor:pointer}
+.tbl tr.row:hover td,.tbl tr.row:focus-visible td{background:var(--soft)}
+.tbl tr.row:focus-visible{outline:3px solid var(--red)}
+.ref{font-weight:600;white-space:nowrap}
+.sub{display:block;color:var(--grey);font-size:13px}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:1px 7px;border:1.5px solid currentColor;white-space:nowrap}
+.st-open,.st-escalated{color:var(--red)}
+.st-in_progress{color:var(--ink)}
+.st-resolved,.st-closed{color:var(--grey)}
+.late{color:var(--red);font-weight:600}
+.filters{display:grid;grid-template-columns:minmax(0,2fr) repeat(4,minmax(0,1fr));gap:10px;margin:14px 0 18px}
+@media(max-width:900px){.filters{grid-template-columns:repeat(2,minmax(0,1fr))}.filters .q{grid-column:1/-1}}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+/* drawer */
+.shade{position:fixed;inset:0;background:rgb(0 0 0/.45);z-index:20;display:flex;justify-content:flex-end}
+.drawer{background:var(--bg);width:min(720px,100%);height:100%;overflow-y:auto;border-left:6px solid var(--ink);padding:18px max(3vw,16px) 40px}
+.drawer .x{position:sticky;top:0;background:var(--bg);display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--line);margin-bottom:16px;z-index:1}
+fieldset{border:0;border-top:2px solid var(--ink);margin:0 0 22px;padding:12px 0 0}
+legend{font-weight:800;font-stretch:112%;font-size:18px;padding:0 8px 0 0}
+.tl{list-style:none;margin:0;padding:0;font-size:14px}
+.tl li{border-bottom:1px solid var(--line);padding:8px 0}
+.tl time{color:var(--grey);font-size:13px;display:block}
+.tl .chg{color:var(--grey)}
+/* dashboard */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));border-top:6px solid var(--ink);margin-bottom:30px}
+.kpis div{border-bottom:1px solid var(--line);padding:10px 12px 12px 0}
+.kpis b{display:block;font-size:clamp(34px,4.5vw,56px);font-stretch:112%;font-weight:800;line-height:1}
+.kpis span{font-size:14px;color:var(--grey)}
+.chart{display:flex;align-items:flex-end;gap:2px;height:220px;border-bottom:2px solid var(--ink);margin-top:10px}
+.chart div{flex:1;background:var(--ink);min-height:1px;position:relative}
+.chart div.hi{background:var(--red)}
+.axis{display:flex;justify-content:space-between;font-size:13px;color:var(--grey);margin-top:4px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:10px clamp(20px,4vw,48px)}
+.hb{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:2px 10px;font-size:14px;margin-bottom:9px}
+.hb .lab{grid-column:1/-1}
+.hb .tr{background:var(--soft);height:12px}
+.hb .tr i{display:block;height:100%;background:var(--ink)}
+.hb.top .tr i{background:var(--red)}
+.hb b{text-align:right;line-height:12px}
+.seg{display:flex;flex-wrap:wrap;gap:0}
+.seg button{background:transparent;color:var(--ink);border-width:1.5px;margin-right:-1.5px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.ok{color:var(--ok);font-weight:600}
+.scroll{overflow-x:auto}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;font-weight:600;z-index:40;max-width:calc(100% - 32px)}
+.schema{columns:2 300px;column-gap:40px;font-size:14px}
+.schema div{break-inside:avoid;margin-bottom:18px}
+.schema code{font-size:13px}
+@media(max-width:600px){.tbl{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;white-space:normal;color:var(--grey);font-size:13px}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div id="app"><main class="band"><div class="wrap"><h1>PHZO device checker complaints</h1><p>Loading…</p></div></main></div>
+<script>
+{
+const CFG = window.APP_CONFIG || { mode: 'demo' };
+const DEMO = CFG.mode !== 'server';
+const TZ = 'Africa/Lagos';
+
+/* ---------- lookups (keep in step with src/lookups.js) ---------- */
+const CATS = [
+  ['reg_how', 'How to register or verify my device'],
+  ['genuine_flagged', 'Genuine device flagged as unregistered'],
+  ['imei_mismatch', 'IMEI on phone differs from box or receipt'],
+  ['dual_imei', 'Only one IMEI of a dual-SIM phone verified'],
+  ['imported', 'Device bought abroad or imported'],
+  ['checker_error', 'Device checker not working or no reply'],
+  ['blocked', 'Device blocked or blacklisted after notice'],
+  ['fake_notice', 'Not sure the SMS notice is genuine'],
+  ['lost_stolen', 'Lost or stolen device'],
+  ['other', 'Other']
+];
+const RES = [
+  ['advised', 'Advised on registration or verification steps'],
+  ['verified', 'Device checked and found compliant'],
+  ['referred_operator', 'Referred to the network operator'],
+  ['referred_hq', 'Escalated to NCC headquarters'],
+  ['duplicate', 'Duplicate of another complaint'],
+  ['no_response', 'No response from complainant'],
+  ['other', 'Other']
+];
+const OPS = [['mtn', 'MTN'], ['airtel', 'Airtel'], ['glo', 'Glo'], ['9mobile', '9mobile'], ['other', 'Other or unknown']];
+const STATES = ['Rivers', 'Bayelsa', 'Delta', 'Akwa Ibom', 'Cross River', 'Edo', 'Other'].map(s => [s, s]);
+const CH = [['email', 'Email'], ['walk_in', 'Walk-in'], ['phone', 'Phone call'], ['letter', 'Letter'], ['social', 'Social media']];
+const PRI = [['normal', 'Normal'], ['high', 'High'], ['low', 'Low']];
+const STATUS = [['open', 'Open'], ['in_progress', 'In progress'], ['escalated', 'Escalated'], ['resolved', 'Resolved'], ['closed', 'Closed']];
+const ACTIVE = ['open', 'in_progress', 'escalated'];
+const MAKES = ['Tecno', 'Infinix', 'itel', 'Samsung', 'Apple', 'Xiaomi', 'Nokia', 'Oppo', 'Realme', 'Gionee', 'Huawei', 'Vivo'];
+const lab = (list, code) => (list.find(x => x[0] === code) || [code, code || ''])[1];
+
+/* ---------- helpers ---------- */
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+const dayKey = d => dayFmt.format(new Date(d));
+const todayKey = () => dayKey(Date.now());
+const addDays = (key, n) => { const d = new Date(key + 'T12:00:00+01:00'); d.setUTCDate(d.getUTCDate() + n); return dayKey(d); };
+const fmtDT = d => d ? new Intl.DateTimeFormat('en-GB', { timeZone: TZ, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(d)) : '';
+const fmtD = d => d ? new Intl.DateTimeFormat('en-GB', { timeZone: TZ, day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(d.length === 10 ? d + 'T12:00:00+01:00' : d)) : '';
+const fmtDay = k => new Intl.DateTimeFormat('en-GB', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(k + 'T12:00:00+01:00'));
+const toInput = iso => { if (!iso) return ''; const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(iso)).map(x => [x.type, x.value])); return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`; };
+const fromInput = v => v ? new Date(v + ':00+01:00').toISOString() : null;
+const ageDays = iso => Math.round((new Date(todayKey() + 'T12:00:00+01:00') - new Date(dayKey(iso) + 'T12:00:00+01:00')) / 864e5);
+const ageText = iso => { const a = ageDays(iso); return a <= 0 ? 'today' : a === 1 ? '1 day' : a + ' days'; };
+const isOverdue = c => ACTIVE.includes(c.status) && dayKey(c.received_at) < addDays(todayKey(), -1);
+const normPhone = v => { let d = String(v || '').replace(/\D/g, ''); if (d.startsWith('234') && d.length === 13) d = '0' + d.slice(3); return d; };
+const luhnOk = s => { let sum = 0; for (let i = 0; i < 15; i++) { let n = +s[14 - i]; if (i % 2) { n *= 2; if (n > 9) n -= 9; } sum += n; } return sum % 10 === 0; };
+const opts = (list, sel, blank) => (blank ? `<option value="">${esc(blank)}</option>` : '') + list.map(([v, t]) => `<option value="${esc(v)}"${String(v) === String(sel ?? '') ? ' selected' : ''}>${esc(t)}</option>`).join('');
+function validate(c, isNew) {
+  const e = [];
+  if (!c.received_at) e.push('Enter the date and time the complaint came in.');
+  if (!c.complainant_name || !c.complainant_name.trim()) e.push('Enter the complainant’s name.');
+  if (!/^0[789][01]\d{8}$/.test(c.msisdn || '')) e.push('Enter the phone number as 11 digits, like 08035550142.');
+  if (c.alt_phone && !/^0[789][01]\d{8}$/.test(c.alt_phone)) e.push('The other phone number should be 11 digits.');
+  for (const k of ['imei1', 'imei2']) if (c[k] && !/^\d{15}$/.test(c[k])) e.push((k === 'imei1' ? 'IMEI 1' : 'IMEI 2') + ' should be 15 digits.');
+  if (!c.category) e.push('Pick the complaint type.');
+  if (!c.description || !c.description.trim()) e.push('Describe what the complainant says.');
+  if (c.sender_email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.sender_email)) e.push('The complainant email looks incomplete.');
+  if (!isNew && ['resolved', 'closed'].includes(c.status) && !c.resolution_code) e.push('Pick how it was resolved before marking it resolved.');
+  return e;
+}
+
+/* ---------- demo backend: runs in this browser with made-up data ---------- */
+const Demo = (() => {
+  const KEY = 'phzo-dcc-demo-v1', SKEY = 'phzo-dcc-uid';
+  let db = null, uid = null;
+  const PW = 'Demo@2026';
+  function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function seed() {
+    const r = rng(20261229), pick = a => a[Math.floor(r() * a.length)];
+    const staff = [
+      { id: 1, staff_no: 'DEV-001', full_name: 'App Developer', email: 'developer@phzo.example', unit: 'Developer', role: 'developer', active: true },
+      { id: 2, staff_no: 'PH-0412', full_name: 'Amaka Obi', email: 'amaka.obi@phzo.example', unit: 'Consumer Affairs', role: 'staff', active: true },
+      { id: 3, staff_no: 'PH-0388', full_name: 'Tonye Harry', email: 'tonye.harry@phzo.example', unit: 'Technical Services', role: 'staff', active: true },
+      { id: 4, staff_no: 'PH-0451', full_name: 'Emem Udoh', email: 'emem.udoh@phzo.example', unit: 'Consumer Affairs', role: 'staff', active: true },
+      { id: 5, staff_no: 'PH-0297', full_name: 'Godwin Efe', email: 'godwin.efe@phzo.example', unit: 'Technical Services', role: 'staff', active: false }
+    ].map(s => ({ ...s, pw: PW, created_at: new Date(Date.now() - 90 * 864e5).toISOString(), last_login_at: null }));
+    const first = ['Ibinabo', 'Tamuno', 'Ekaette', 'Efe', 'Ese', 'Ofonime', 'Boma', 'Ebiere', 'Osaro', 'Nsikak', 'Ifeoma', 'Chinedu', 'Blessing', 'Preye', 'Uduak', 'Etim', 'Oghenekaro', 'Ruth', 'Kelechi', 'Tari', 'Ini', 'Ovie', 'Eno', 'Sotonye', 'Nosa'];
+    const last = ['Briggs', 'George', 'Udo', 'Okoro', 'Omoregie', 'Essien', 'Jack', 'Tonye', 'Igbinedion', 'Akpan', 'Nwosu', 'Eze', 'Atu', 'Dressman', 'Bassey', 'Okon', 'Edewor', 'Otobo', 'Amadi', 'Ebi', 'Ita', 'Ogbe', 'Ekpo', 'West', 'Osagie'];
+    const models = { Tecno: ['Spark 10', 'Camon 20', 'Pop 7', 'Pova 5'], Infinix: ['Hot 30', 'Note 30', 'Smart 7'], itel: ['A70', 'P40', 'S23'], Samsung: ['Galaxy A14', 'Galaxy A54', 'Galaxy S21'], Apple: ['iPhone 11', 'iPhone 12', 'iPhone 13 Pro'], Xiaomi: ['Redmi Note 12', 'Redmi 12C'], Nokia: ['105', 'C21'], Oppo: ['A57', 'Reno 8'] };
+    const opPre = { mtn: '0803', airtel: '0802', glo: '0805', '9mobile': '0809' };
+    const desc = {
+      reg_how: 'Got the SMS asking me to register my phone model on the device checker. I do not know how to do it. Please send the steps.',
+      genuine_flagged: 'I bought this phone new from an accredited shop with receipt, but the notice says the device is not registered.',
+      imei_mismatch: 'The IMEI showing when I dial *#06# is not the same as the one printed on the box. Notice says register before blacklisting.',
+      dual_imei: 'My phone has two SIM slots. The checker accepted IMEI 1 but says IMEI 2 is unknown.',
+      imported: 'Phone was bought in the UK by my brother and sent to me. Received the notice to register it. What documents do I need?',
+      checker_error: 'I tried the device checker three times since yesterday and got no reply. Afraid the phone will be blocked.',
+      blocked: 'Phone stopped connecting to the network two days after the notice. I had not been able to register it.',
+      fake_notice: 'I received an SMS saying my phone will be blacklisted. Is this message really from NCC?',
+      lost_stolen: 'My old phone was stolen last month. I got a notice on my new line for the old IMEI. Please advise.',
+      other: 'Notice came on a line I use only in a modem. Asking what to do.'
+    };
+    const catW = ['reg_how', 'reg_how', 'reg_how', 'genuine_flagged', 'genuine_flagged', 'imei_mismatch', 'dual_imei', 'imported', 'checker_error', 'checker_error', 'blocked', 'fake_notice', 'fake_notice', 'lost_stolen', 'other'];
+    const opW = ['mtn', 'mtn', 'mtn', 'mtn', 'airtel', 'airtel', 'airtel', 'glo', 'glo', '9mobile'];
+    const stW = ['Rivers', 'Rivers', 'Rivers', 'Rivers', 'Delta', 'Delta', 'Akwa Ibom', 'Akwa Ibom', 'Bayelsa', 'Cross River', 'Edo', 'Edo'];
+    const resFor = { reg_how: 'advised', genuine_flagged: 'verified', imei_mismatch: 'referred_operator', dual_imei: 'referred_hq', imported: 'advised', checker_error: 'referred_hq', blocked: 'referred_operator', fake_notice: 'advised', lost_stolen: 'referred_operator', other: 'advised' };
+    const luhn = s => { for (let d = 0; d < 10; d++) if (luhnOk(s + d)) return s + d; };
+    const imei = () => luhn('35' + Array.from({ length: 12 }, () => Math.floor(r() * 10)).join(''));
+    const complaints = [], audit = [];
+    const today = todayKey(), workers = [2, 3, 4, 2, 3, 4, 5];
+    let n = 0;
+    for (let back = 74; back >= 0; back--) {
+      const k = addDays(today, -back);
+      const wd = new Date(k + 'T12:00:00+01:00').getUTCDay();
+      const wave = back < 21 ? 2.4 : back < 40 ? 1.4 : 0.8;
+      let count = Math.round((wd === 0 || wd === 6 ? 1.2 : 3.6) * wave * (0.6 + r() * 0.8));
+      if (back === 0) count = Math.min(count, 5);
+      for (let i = 0; i < count; i++) {
+        n++;
+        const hour = 7 + Math.floor(r() * 12), min = Math.floor(r() * 60);
+        let recv = new Date(`${k}T${String(hour).padStart(2, '0')}:${String(min).padStart(2, '0')}:00+01:00`);
+        if (recv > new Date()) recv = new Date(Date.now() - (i + 1) * 9e5);
+        const cat = pick(catW), op = pick(opW), make = pick(Object.keys(models));
+        const name = pick(first) + ' ' + pick(last);
+        const worker = back > 60 && r() < .3 ? 5 : pick(workers.slice(0, 6));
+        const mailbox = r() < .82;
+        const ch = mailbox ? 'email' : pick(['walk_in', 'phone', 'letter', 'social']);
+        const c = {
+          id: n, ref_no: `PHZO-DC-${k.slice(0, 4)}-${String(n).padStart(5, '0')}`,
+          received_at: recv.toISOString(), channel: ch,
+          inbox_email: ch === 'email' ? 'devicechecker.phzo@example.org' : '',
+          sender_email: ch === 'email' ? name.toLowerCase().replace(' ', '.') + '@example.com' : '',
+          complainant_name: name, msisdn: opPre[op] + '555' + String(Math.floor(r() * 10000)).padStart(4, '0'), alt_phone: '',
+          state: pick(stW), operator: op, device_make: make, device_model: pick(models[make]),
+          imei1: imei(), imei2: cat === 'dual_imei' || r() < .4 ? imei() : '',
+          notice_date: addDays(k, -Math.floor(r() * 3)), category: cat, description: desc[cat],
+          priority: cat === 'blocked' ? 'high' : r() < .08 ? 'high' : 'normal',
+          status: 'open', assigned_to: worker, resolution_code: '', resolution_notes: '', reply_sent: false,
+          resolved_at: null, resolved_by: null, created_by: worker, created_at: new Date(+recv + 25 * 6e4).toISOString()
+        };
+        audit.push({ id: audit.length + 1, at: c.created_at, staff_id: worker, action: 'create', complaint_id: n, changes: null, note: null });
+        const p = r();
+        let done = back >= 3 ? p < .975 : back === 2 ? p < .7 : back === 1 ? p < .45 : p < .15;
+        if (done) {
+          const hrs = 2 + r() * (back > 0 ? 40 : 3);
+          let t = new Date(+recv + hrs * 36e5); if (t > new Date()) t = new Date(Date.now() - 6e5);
+          c.status = r() < .12 ? 'closed' : 'resolved'; c.resolution_code = r() < .06 ? 'duplicate' : resFor[cat];
+          c.resolution_notes = c.resolution_code === 'advised' ? 'Sent the registration steps by email and asked the complainant to confirm.' : c.resolution_code === 'verified' ? 'Checked the IMEI; device is compliant. Told the complainant no further action is needed.' : c.resolution_code === 'duplicate' ? 'Same complainant wrote twice; merged with earlier reference.' : 'Forwarded with IMEI and line details; complainant informed.';
+          c.reply_sent = true; c.resolved_at = t.toISOString(); c.resolved_by = worker;
+          audit.push({ id: audit.length + 1, at: c.resolved_at, staff_id: worker, action: 'update', complaint_id: n, changes: { status: ['open', c.status], resolution_code: ['', c.resolution_code] }, note: null });
+        } else if (r() < .5) {
+          c.status = r() < .25 ? 'escalated' : 'in_progress';
+          audit.push({ id: audit.length + 1, at: new Date(+recv + 36e5).toISOString(), staff_id: worker, action: 'update', complaint_id: n, changes: { status: ['open', c.status] }, note: c.status === 'escalated' ? 'Sent to headquarters for IMEI check.' : 'Called the complainant; waiting for photo of receipt.' });
+        }
+        c.updated_at = c.resolved_at || c.created_at;
+        complaints.push(c);
+      }
+    }
+    return { v: 1, staff, complaints, audit, seq: n, nextStaff: 6 };
+  }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { } };
+  function load() { try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) { db = null; } if (!db || db.v !== 1) { db = seed(); save(); } try { uid = +sessionStorage.getItem(SKEY) || null; } catch (e) { } }
+  const me = () => db.staff.find(s => s.id === uid && s.active) || null;
+  const need = role => { const m = me(); if (!m) throw new Error('Please sign in again.'); if (role && m.role !== role) throw new Error('Only the developer account can open this.'); return m; };
+  const nameOf = id => (db.staff.find(s => s.id === +id) || {}).full_name || '';
+  const pub = s => ({ id: s.id, staff_no: s.staff_no, full_name: s.full_name, email: s.email, unit: s.unit, role: s.role, active: s.active, created_at: s.created_at, last_login_at: s.last_login_at });
+  const withNames = c => ({ ...c, assigned_name: nameOf(c.assigned_to), created_name: nameOf(c.created_by), resolved_name: nameOf(c.resolved_by) });
+  const log = (action, complaint_id, changes, note, sid) => db.audit.push({ id: db.audit.length + 1, at: new Date().toISOString(), staff_id: sid ?? uid, action, complaint_id: complaint_id || null, changes: changes || null, note: note || null });
+  const FIELDS = ['received_at', 'channel', 'inbox_email', 'sender_email', 'complainant_name', 'msisdn', 'alt_phone', 'state', 'operator', 'device_make', 'device_model', 'imei1', 'imei2', 'notice_date', 'category', 'description', 'priority', 'status', 'assigned_to', 'resolution_code', 'resolution_notes', 'reply_sent'];
+  load();
+  return {
+    reset() { db = seed(); save(); },
+    restore(id) { uid = id || uid; try { sessionStorage.setItem(SKEY, uid || ''); } catch (e) { } },
+    uid: () => uid,
+    async me() { return me() ? pub(me()) : null; },
+    async login(email, password) {
+      const s = db.staff.find(x => x.email.toLowerCase() === String(email).trim().toLowerCase());
+      if (!s || s.pw !== password || !s.active) { log('sign_in_failed', null, null, String(email).slice(0, 80), s ? s.id : null); save(); throw new Error(s && !s.active ? 'This account has been switched off. Ask the developer to switch it on.' : 'The email or password is not right.'); }
+      uid = s.id; s.last_login_at = new Date().toISOString(); log('sign_in'); save();
+      try { sessionStorage.setItem(SKEY, uid); } catch (e) { }
+      return pub(s);
+    },
+    async logout() { if (uid) { log('sign_out'); save(); } uid = null; try { sessionStorage.removeItem(SKEY); } catch (e) { } },
+    async staffList() { const m = need(); return db.staff.map(s => m.role === 'developer' ? pub(s) : { id: s.id, full_name: s.full_name, active: s.active }); },
+    async complaints(f = {}) {
+      need();
+      const q = (f.q || '').trim().toLowerCase();
+      return db.complaints.filter(c =>
+        (!f.status || (f.status === 'active' ? ACTIVE.includes(c.status) : f.status === 'overdue' ? isOverdue(c) : c.status === f.status)) &&
+        (!f.category || c.category === f.category) && (!f.operator || c.operator === f.operator) &&
+        (!f.assigned || String(c.assigned_to) === String(f.assigned)) &&
+        (!q || [c.ref_no, c.complainant_name, c.msisdn, c.imei1, c.imei2, c.sender_email, c.device_model].some(v => String(v || '').toLowerCase().includes(q)))
+      ).sort((a, b) => b.received_at.localeCompare(a.received_at)).map(withNames);
+    },
+    async complaint(id) {
+      need();
+      const c = db.complaints.find(x => x.id === +id); if (!c) throw new Error('That complaint was not found.');
+      const timeline = db.audit.filter(a => a.complaint_id === c.id).sort((a, b) => b.at.localeCompare(a.at)).map(a => ({ ...a, staff_name: nameOf(a.staff_id) }));
+      return { complaint: withNames(c), timeline };
+    },
+    async create(input) {
+      const m = need();
+      const c = { status: 'open', priority: 'normal', reply_sent: false, ...Object.fromEntries(FIELDS.map(k => [k, input[k] ?? ''])) };
+      c.msisdn = normPhone(c.msisdn); c.alt_phone = normPhone(c.alt_phone);
+      const e = validate(c, true); if (e.length) throw new Error(e.join(' '));
+      db.seq++;
+      Object.assign(c, { id: db.seq, ref_no: `PHZO-DC-${dayKey(c.received_at).slice(0, 4)}-${String(db.seq).padStart(5, '0')}`, assigned_to: c.assigned_to ? +c.assigned_to : null, created_by: m.id, created_at: new Date().toISOString(), resolved_at: null, resolved_by: null });
+      c.updated_at = c.created_at; c.status = c.status || 'open';
+      if (['resolved', 'closed'].includes(c.status)) { c.resolved_at = c.created_at; c.resolved_by = m.id; }
+      db.complaints.push(c); log('create', c.id, null, input.note); save();
+      return withNames(c);
+    },
+    async update(id, patch) {
+      const m = need();
+      const c = db.complaints.find(x => x.id === +id); if (!c) throw new Error('That complaint was not found.');
+      const next = { ...c };
+      for (const k of FIELDS) if (k in patch) next[k] = patch[k];
+      if (patch.received_at && toInput(patch.received_at) === toInput(c.received_at)) next.received_at = c.received_at;
+      next.msisdn = normPhone(next.msisdn); next.alt_phone = normPhone(next.alt_phone);
+      next.assigned_to = next.assigned_to ? +next.assigned_to : null; next.reply_sent = !!next.reply_sent;
+      const e = validate(next, false); if (e.length) throw new Error(e.join(' '));
+      const changes = {};
+      for (const k of FIELDS) if (String(c[k] ?? '') !== String(next[k] ?? '')) changes[k] = [c[k] ?? '', next[k] ?? ''];
+      const wasDone = ['resolved', 'closed'].includes(c.status), isDone = ['resolved', 'closed'].includes(next.status);
+      if (isDone && !wasDone) { next.resolved_at = new Date().toISOString(); next.resolved_by = m.id; }
+      if (!isDone && wasDone) { next.resolved_at = null; next.resolved_by = null; }
+      const note = (patch.note || '').trim();
+      if (!Object.keys(changes).length && !note) return withNames(c);
+      next.updated_at = new Date().toISOString();
+      Object.assign(c, next); delete c.note;
+      log(Object.keys(changes).length ? 'update' : 'note', c.id, Object.keys(changes).length ? changes : null, note); save();
+      return withNames(c);
+    },
+    async dashboard(from, to) {
+      need('developer');
+      return db.complaints.filter(c => { const k = dayKey(c.received_at); return k >= from && k <= to; })
+        .map(c => ({ received_at: c.received_at, resolved_at: c.resolved_at, category: c.category, operator: c.operator, state: c.state, channel: c.channel, status: c.status, assigned_to: c.assigned_to, assigned_name: nameOf(c.assigned_to) }));
+    },
+    async addStaff(s) {
+      need('developer');
+      if (!s.full_name || !s.email || !s.staff_no) throw new Error('Enter the name, staff number and email.');
+      if (!s.password || s.password.length < 8) throw new Error('The first password needs at least 8 characters.');
+      if (db.staff.some(x => x.email.toLowerCase() === s.email.toLowerCase())) throw new Error('Someone already uses that email.');
+      const n = { id: db.nextStaff++, staff_no: s.staff_no, full_name: s.full_name, email: s.email.trim(), unit: s.unit || '', role: s.role === 'developer' ? 'developer' : 'staff', active: true, pw: s.password, created_at: new Date().toISOString(), last_login_at: null };
+      db.staff.push(n); log('staff_create', null, { staff: ['', n.full_name] }); save(); return pub(n);
+    },
+    async editStaff(id, p) {
+      const m = need('developer');
+      const s = db.staff.find(x => x.id === +id); if (!s) throw new Error('Staff account not found.');
+      if (s.id === m.id && (p.active === false || (p.role && p.role !== 'developer'))) throw new Error('You cannot switch off or demote your own developer account.');
+      const ch = {};
+      if ('active' in p && p.active !== s.active) { ch.active = [s.active, p.active]; s.active = p.active; }
+      if (p.role && p.role !== s.role) { ch.role = [s.role, p.role]; s.role = p.role; }
+      if (p.password) { if (p.password.length < 8) throw new Error('The new password needs at least 8 characters.'); s.pw = p.password; ch.password = ['', 'reset']; }
+      log('staff_update', null, ch, s.full_name); save(); return pub(s);
+    },
+    async audit() { need('developer'); return db.audit.slice(-300).reverse().map(a => ({ ...a, staff_name: nameOf(a.staff_id), ref_no: (db.complaints.find(c => c.id === a.complaint_id) || {}).ref_no || '' })); }
+  };
+})();
+
+/* ---------- server backend: same calls over the app's /api ---------- */
+const Server = (() => {
+  async function req(method, url, body) {
+    const r = await fetch('/api' + url, { method, credentials: 'same-origin', headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 401 && url !== '/login' && url !== '/me') { state.me = null; render(); }
+    if (!r.ok) throw new Error(j.error || 'Something went wrong (' + r.status + ').');
+    return j;
+  }
+  const qs = o => { const p = new URLSearchParams(); for (const [k, v] of Object.entries(o || {})) if (v) p.set(k, v); const s = p.toString(); return s ? '?' + s : ''; };
+  return {
+    me: () => req('GET', '/me').then(j => j.user).catch(() => null),
+    login: (email, password) => req('POST', '/login', { email, password }).then(j => j.user),
+    logout: () => req('POST', '/logout').catch(() => { }),
+    staffList: () => req('GET', '/staff'),
+    complaints: f => req('GET', '/complaints' + qs(f)),
+    complaint: id => req('GET', '/complaints/' + encodeURIComponent(id)),
+    create: c => req('POST', '/complaints', c),
+    update: (id, p) => req('PATCH', '/complaints/' + encodeURIComponent(id), p),
+    dashboard: (from, to) => req('GET', '/dashboard' + qs({ from, to })),
+    addStaff: s => req('POST', '/staff', s),
+    editStaff: (id, p) => req('PATCH', '/staff/' + encodeURIComponent(id), p),
+    audit: () => req('GET', '/audit')
+  };
+})();
+
+const API = DEMO ? Demo : Server;
+
+/* ---------- state ---------- */
+const state = { me: null, view: 'today', filters: { q: '', status: 'active', category: '', operator: '', assigned: '' }, range: 30, openId: null, draft: null, staff: [] };
+const app = document.getElementById('app');
+const isDev = () => state.me && state.me.role === 'developer';
+window.claude?.hot?.snapshot?.(() => ({ uid: DEMO ? Demo.uid() : null, view: state.view, filters: state.filters, range: state.range, openId: state.openId, draft: state.draft }));
+
+function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 2600); }
+
+/* ---------- sign in ---------- */
+function signInView() {
+  const k = todayKey();
+  const accts = DEMO ? [['developer@phzo.example', 'App Developer', 'Developer, sees the dashboard'], ['amaka.obi@phzo.example', 'Amaka Obi', 'Staff'], ['tonye.harry@phzo.example', 'Tonye Harry', 'Staff'], ['emem.udoh@phzo.example', 'Emem Udoh', 'Staff']] : [];
+  return `<main class="band"><div class="wrap signin">
+    <div><p class="hint" style="font-size:15px">NCC Port Harcourt Zonal Office</p>
+      <div class="big">Device<br>checker<br>complaints<span>.</span></div>
+      <p style="max-width:34em;margin-top:22px">Log every complaint about the device registration and verification notices, work it through, and close it the same or next day. Sign in with your own staff account so each entry carries your name.</p>
+      <p class="hint">${esc(fmtDay(k))} ${esc(k.slice(0, 4))}</p></div>
+    <div><form id="login" autocomplete="on" novalidate>
+      <h2>Staff sign-in</h2>
+      <label for="li_email">Staff email<input id="li_email" name="email" type="email" autocomplete="username" required></label>
+      <label for="li_pw">Password<input id="li_pw" name="password" type="password" autocomplete="current-password" required></label>
+      <div class="err" id="li_err" role="alert"></div>
+      <button type="submit" id="li_go">Sign in</button>
+    </form>
+    ${DEMO ? `<div class="accts"><b>Demo accounts</b> <span class="hint">all use the password ${esc('Demo@2026')}. Tap one to fill it in.</span>
+      ${accts.map(a => `<button type="button" data-fill="${esc(a[0])}"><b>${esc(a[1])}</b><i class="${a[2].startsWith('Dev') ? 'dev' : ''}">${esc(a[2])}</i></button>`).join('')}</div>` : ''}
+    </div></div></main>`;
+}
+
+/* ---------- shell ---------- */
+const NAV = [['today', 'Today'], ['list', 'All complaints'], ['new', 'Log a complaint']];
+const DEVNAV = [['dash', 'Dashboard'], ['staff', 'Staff accounts'], ['audit', 'Audit log']];
+function shell(inner) {
+  const items = NAV.concat(isDev() ? DEVNAV : []);
+  return `${DEMO ? `<div class="demo band"><div class="wrap"><span>Prototype with made-up sample data. Changes stay in this browser only.</span><button type="button" class="ghost" id="resetDemo">Reset sample data</button></div></div>` : ''}
+  <header class="top band"><div class="wrap">
+    <div class="brand">Device checker complaints<small>NCC PHZO</small></div>
+    <nav aria-label="Main">${items.map(([v, t]) => `<button type="button" data-view="${v}" class="${DEVNAV.some(d => d[0] === v) ? 'dev' : ''}"${state.view === v ? ' aria-current="page"' : ''}>${esc(t)}</button>`).join('')}</nav>
+    <div class="who"><span><b>${esc(state.me.full_name)}</b> · ${esc(state.me.role === 'developer' ? 'Developer' : 'Staff')}</span><button type="button" class="ghost small" id="signout">Sign out</button></div>
+  </div></header>
+  <main class="band"><div class="wrap" id="view">${inner}</div></main>`;
+}
+
+/* ---------- complaint rows ---------- */
+function rows(list, empty) {
+  if (!list.length) return `<div class="empty">${esc(empty)}</div>`;
+  return `<table class="tbl stack"><thead><tr><th>Reference</th><th>Complainant</th><th>Complaint</th><th>Status</th><th>With</th><th>Received</th></tr></thead><tbody>
+  ${list.map(c => `<tr class="row" tabindex="0" data-open="${esc(c.id)}">
+    <td><span class="ref">${esc(c.ref_no)}</span>${c.priority === 'high' ? '<span class="sub late">High priority</span>' : ''}</td>
+    <td>${esc(c.complainant_name)}<span class="sub">${esc(c.msisdn)} · ${esc(lab(OPS, c.operator))}</span></td>
+    <td>${esc(lab(CATS, c.category))}<span class="sub">${esc([c.device_make, c.device_model].filter(Boolean).join(' '))}</span></td>
+    <td><span class="tag st-${esc(c.status)}">${esc(lab(STATUS, c.status))}</span></td>
+    <td>${esc(c.assigned_name || 'Nobody yet')}</td>
+    <td>${esc(fmtDT(c.received_at))}<span class="sub${isOverdue(c) ? ' late' : ''}">${ACTIVE.includes(c.status) ? esc(ageText(c.received_at)) + (isOverdue(c) ? ', overdue' : '') : 'Resolved ' + esc(fmtD(c.resolved_at))}</span></td>
+  </tr>`).join('')}</tbody></table>`;
+}
+
+/* ---------- today ---------- */
+async function todayView() {
+  const all = await API.complaints({});
+  const k = todayKey();
+  const active = all.filter(c => ACTIVE.includes(c.status));
+  const overdue = active.filter(isOverdue);
+  const recvToday = all.filter(c => dayKey(c.received_at) === k);
+  const resToday = all.filter(c => c.resolved_at && dayKey(c.resolved_at) === k);
+  const mine = active.filter(c => +c.assigned_to === +state.me.id);
+  const unassigned = active.filter(c => !c.assigned_to);
+  state.summary = [`PHZO device checker complaints, ${fmtDay(k)} ${k.slice(0, 4)}`, `Received today: ${recvToday.length}`, `Resolved today: ${resToday.length}`, `Still open: ${active.length} (${overdue.length} overdue, received before yesterday)`, `Escalated and waiting: ${active.filter(c => c.status === 'escalated').length}`].join('\n');
+  return `<div class="split">
+    <aside><h1 style="margin-bottom:16px">Today</h1><p class="hint" style="margin:-8px 0 16px">${esc(fmtDay(k))}. Aim to resolve each complaint by the end of the day after it arrives.</p>
+      <div class="nums">
+        <div class="num${overdue.length ? ' alert' : ''}"><b>${overdue.length}</b><span>overdue, received before yesterday</span></div>
+        <div class="num"><b>${active.length}</b><span>open in all</span></div>
+        <div class="num"><b>${recvToday.length}</b><span>received today</span></div>
+        <div class="num"><b>${resToday.length}</b><span>resolved today</span></div>
+      </div>
+      <p style="display:flex;flex-wrap:wrap;gap:8px;margin-top:16px"><button type="button" data-view="new">Log a complaint</button><button type="button" class="ghost" id="copySum">Copy day summary</button></p>
+    </aside>
+    <div>
+      <section class="sec"><div class="head"><h2>Overdue</h2><p>${overdue.length} still open from before yesterday</p></div>${rows(overdue.sort((a, b) => a.received_at.localeCompare(b.received_at)), 'Nothing overdue. Well done.')}</section>
+      <section class="sec"><div class="head"><h2>With you</h2><p>${mine.length} open and assigned to you</p></div>${rows(mine, 'Nothing open is assigned to you.')}</section>
+      ${unassigned.length ? `<section class="sec"><div class="head"><h2>Not assigned</h2><p>${unassigned.length} waiting for someone</p></div>${rows(unassigned, '')}</section>` : ''}
+      <section class="sec"><div class="head"><h2>Received today</h2><p>${recvToday.length} so far</p></div>${rows(recvToday, 'No complaints logged today yet.')}</section>
+    </div></div>`;
+}
+
+/* ---------- list ---------- */
+async function listView() {
+  const f = state.filters;
+  const list = await API.complaints(f);
+  const staffOpts = state.staff.map(s => [s.id, s.full_name + (s.active ? '' : ' (switched off)')]);
+  return `<div class="bar"><h1>All complaints</h1><button type="button" data-view="new">Log a complaint</button></div>
+  <form class="filters" id="filt" onsubmit="return false">
+    <label class="q" for="f_q">Search<input id="f_q" name="q" type="search" value="${esc(f.q)}" placeholder="Reference, name, phone, IMEI or email"></label>
+    <label for="f_status">Status<select id="f_status" name="status">${opts([['active', 'Open, in progress or escalated'], ['overdue', 'Overdue only'], ...STATUS], f.status, 'Any status')}</select></label>
+    <label for="f_category">Type<select id="f_category" name="category">${opts(CATS, f.category, 'Any type')}</select></label>
+    <label for="f_operator">Network<select id="f_operator" name="operator">${opts(OPS, f.operator, 'Any network')}</select></label>
+    <label for="f_assigned">With<select id="f_assigned" name="assigned">${opts(staffOpts, f.assigned, 'Anyone')}</select></label>
+  </form>
+  <p class="hint">${list.length} complaint${list.length === 1 ? '' : 's'} match.</p>
+  <div id="listRows">${rows(list.slice(0, 250), 'No complaints match these filters.')}</div>
+  ${list.length > 250 ? '<p class="hint">Showing the newest 250. Narrow the search to see older ones.</p>' : ''}`;
+}
+
+/* ---------- complaint form ---------- */
+const FORM = [
+  ['received_at', 'Date and time received', 'datetime', null, 1],
+  ['channel', 'How it came in', 'select', CH],
+  ['inbox_email', 'NCC address it came to', 'email', null, 0, 'The office mailbox the email reached'],
+  ['sender_email', 'Complainant email', 'email'],
+  ['complainant_name', 'Complainant name', 'text', null, 1],
+  ['msisdn', 'Phone number that got the notice', 'tel', null, 1, '11 digits, like 08035550142'],
+  ['alt_phone', 'Other contact number', 'tel'],
+  ['operator', 'Network', 'select', OPS, 0, '', 'Pick the network'],
+  ['state', 'State', 'select', STATES, 0, '', 'Pick the state'],
+  ['device_make', 'Device make', 'make'],
+  ['device_model', 'Device model', 'text'],
+  ['imei1', 'IMEI 1', 'imei', null, 0, 'Dial *#06# on the phone to see it'],
+  ['imei2', 'IMEI 2, for dual SIM', 'imei'],
+  ['notice_date', 'Date the SMS notice came', 'date'],
+  ['category', 'Complaint type', 'select', CATS, 1, '', 'Pick the type'],
+  ['priority', 'Priority', 'select', PRI],
+  ['description', 'What the complainant says', 'textarea', null, 1, 'Paste or sum up the email']
+];
+function field(p, c, [k, t, type, list, req, hint, blank]) {
+  const id = p + '_' + k, v = c[k] ?? '';
+  const L = `<label for="${id}">${esc(t)}${req ? ' <span class="req">*</span>' : ''}`;
+  const H = hint ? `<div class="hint">${esc(hint)}</div>` : '';
+  if (type === 'select') return `<div>${L}<select id="${id}" name="${k}">${opts(list, v, blank)}</select></label>${H}</div>`;
+  if (type === 'textarea') return `<div class="wide">${L}<textarea id="${id}" name="${k}">${esc(v)}</textarea></label>${H}</div>`;
+  if (type === 'datetime') return `<div>${L}<input id="${id}" name="${k}" type="datetime-local" value="${esc(toInput(v))}"></label>${H}</div>`;
+  if (type === 'make') return `<div>${L}<input id="${id}" name="${k}" list="makes" value="${esc(v)}" autocomplete="off"></label>${H}</div>`;
+  if (type === 'imei') return `<div>${L}<input id="${id}" name="${k}" inputmode="numeric" maxlength="15" value="${esc(v)}" autocomplete="off"></label><div class="hint" data-imei="${id}">${esc(hint || '')}</div></div>`;
+  return `<div>${L}<input id="${id}" name="${k}" type="${type}" value="${esc(v)}"${type === 'tel' ? ' inputmode="tel"' : ''}></label>${H}</div>`;
+}
+const datalist = `<datalist id="makes">${MAKES.map(m => `<option value="${esc(m)}">`).join('')}</datalist>`;
+function workFields(p, c, isNew) {
+  const staffOpts = state.staff.filter(s => s.active || +s.id === +c.assigned_to).map(s => [s.id, s.full_name]);
+  return `<div class="grid">
+    <div><label for="${p}_status">Status<select id="${p}_status" name="status">${opts(STATUS, c.status || 'open')}</select></label></div>
+    <div><label for="${p}_assigned_to">Assigned to<select id="${p}_assigned_to" name="assigned_to">${opts(staffOpts, c.assigned_to, 'Nobody yet')}</select></label></div>
+    <div><label for="${p}_resolution_code">How it was resolved<select id="${p}_resolution_code" name="resolution_code">${opts(RES, c.resolution_code, 'Not resolved yet')}</select></label></div>
+    <div style="align-self:end;padding-bottom:10px"><label for="${p}_reply_sent"><input id="${p}_reply_sent" name="reply_sent" type="checkbox"${c.reply_sent ? ' checked' : ''}>Reply sent to the complainant</label></div>
+    <div class="wide"><label for="${p}_resolution_notes">Resolution notes<textarea id="${p}_resolution_notes" name="resolution_notes" style="min-height:70px">${esc(c.resolution_notes)}</textarea></label></div>
+    <div class="wide"><label for="${p}_note">${isNew ? 'First note for the record' : 'Add a working note'}<input id="${p}_note" name="note" value="" placeholder="For example: called the complainant, waiting for receipt"></label><div class="hint">Notes go into the history with your name and the time.</div></div>
+  </div>`;
+}
+function readForm(form) {
+  const o = {};
+  for (const el of form.elements) { if (!el.name) continue; o[el.name] = el.type === 'checkbox' ? el.checked : el.value.trim(); }
+  if ('received_at' in o) o.received_at = fromInput(o.received_at);
+  if ('imei1' in o) { o.imei1 = o.imei1.replace(/\D/g, ''); o.imei2 = o.imei2.replace(/\D/g, ''); }
+  return o;
+}
+function newView() {
+  const d = state.draft || {};
+  const c = { received_at: d.received_at || new Date().toISOString(), channel: 'email', inbox_email: DEMO ? 'devicechecker.phzo@example.org' : (CFG.inbox || ''), priority: 'normal', status: 'open', assigned_to: state.me.id, ...d };
+  return `<div class="bar"><h1>Log a complaint</h1><p class="hint">Fields marked <span class="late">*</span> are needed. The reference number is given when you save.</p></div>
+  <form id="cform" novalidate style="margin-top:18px">${datalist}
+    <fieldset><legend>Complaint and complainant</legend><div class="grid">${FORM.map(x => field('n', c, x)).join('')}</div></fieldset>
+    <fieldset><legend>Handling</legend>${workFields('n', c, true)}</fieldset>
+    <div class="err" id="n_err" role="alert"></div>
+    <p style="display:flex;gap:10px;flex-wrap:wrap"><button type="submit" id="n_save">Save complaint</button><button type="button" class="ghost" id="n_clear">Clear the form</button></p>
+  </form>`;
+}
+
+/* ---------- detail drawer ---------- */
+async function openDetail(id) {
+  state.openId = id;
+  let data;
+  try { data = await API.complaint(id); } catch (e) { toast(e.message); state.openId = null; return; }
+  const c = data.complaint;
+  const old = document.querySelector('.shade'); if (old) old.remove();
+  const sh = document.createElement('div'); sh.className = 'shade';
+  sh.innerHTML = `<div class="drawer" role="dialog" aria-modal="true" aria-labelledby="d_title">
+    <div class="x"><div><h2 id="d_title">${esc(c.ref_no)}</h2><span class="hint">Logged by ${esc(c.created_name)} on ${esc(fmtDT(c.created_at))}${c.resolved_at ? ' · resolved by ' + esc(c.resolved_name) + ' on ' + esc(fmtDT(c.resolved_at)) : ''}</span></div><button type="button" class="ghost small" id="d_close">Close</button></div>
+    <form id="eform" novalidate>${datalist}
+      <fieldset><legend>Work on it</legend>${workFields('e', c, false)}</fieldset>
+      <div class="err" id="e_err" role="alert"></div>
+      <p style="display:flex;gap:10px;flex-wrap:wrap;margin-top:0"><button type="submit" id="e_save">Save changes</button>${ACTIVE.includes(c.status) ? '<button type="button" class="red" id="e_quick">Mark resolved</button>' : ''}</p>
+      <fieldset><legend>Complaint and complainant</legend><div class="grid">${FORM.map(x => field('e', c, x)).join('')}</div></fieldset>
+      <p><button type="submit" class="ghost">Save changes</button></p>
+    </form>
+    <fieldset><legend>History</legend><ul class="tl">${data.timeline.map(tlItem).join('') || '<li>No history yet.</li>'}</ul></fieldset>
+  </div>`;
+  document.body.append(sh);
+  sh.addEventListener('click', e => { if (e.target === sh) closeDetail(); });
+  sh.querySelector('#d_close').onclick = closeDetail;
+  const form = sh.querySelector('#eform');
+  bindImei(form);
+  form.onsubmit = async e => { e.preventDefault(); await saveEdit(c.id, form); };
+  const q = sh.querySelector('#e_quick');
+  if (q) q.onclick = () => { form.elements.status.value = 'resolved'; if (!form.elements.resolution_code.value) { sh.querySelector('#e_err').textContent = 'Pick how it was resolved, then press Save changes.'; form.elements.resolution_code.focus(); return; } form.requestSubmit(); };
+  sh.querySelector('#e_status').focus();
+}
+function tlItem(a) {
+  const what = { create: 'logged the complaint', update: 'made changes', note: 'added a note' }[a.action] || a.action;
+  const ch = a.changes ? Object.entries(a.changes).map(([k, [o, n]]) => `${fieldName(k)}: ${showVal(k, o)} → ${showVal(k, n)}`).join('; ') : '';
+  return `<li><time>${esc(fmtDT(a.at))}</time><b>${esc(a.staff_name || 'Unknown')}</b> ${esc(what)}${ch ? `<div class="chg">${esc(ch)}</div>` : ''}${a.note ? `<div>“${esc(a.note)}”</div>` : ''}</li>`;
+}
+function fieldName(k) { const f = FORM.find(x => x[0] === k); return f ? f[1] : { status: 'Status', assigned_to: 'Assigned to', resolution_code: 'Resolution', resolution_notes: 'Resolution notes', reply_sent: 'Reply sent', active: 'Account on', role: 'Role', password: 'Password', staff: 'Staff' }[k] || k; }
+function showVal(k, v) {
+  if (v === '' || v == null) return 'blank';
+  if (k === 'status') return lab(STATUS, v); if (k === 'category') return lab(CATS, v); if (k === 'operator') return lab(OPS, v);
+  if (k === 'resolution_code') return lab(RES, v); if (k === 'channel') return lab(CH, v); if (k === 'priority') return lab(PRI, v);
+  if (k === 'assigned_to') return (state.staff.find(s => +s.id === +v) || {}).full_name || v;
+  if (k === 'received_at') return fmtDT(v); if (k === 'reply_sent' || k === 'active') return v === true || v === 'true' ? 'yes' : 'no';
+  if (k === 'description' || k === 'resolution_notes') return String(v).length > 60 ? String(v).slice(0, 60) + '…' : String(v);
+  return String(v);
+}
+function closeDetail() { const s = document.querySelector('.shade'); if (s) s.remove(); state.openId = null; }
+async function saveEdit(id, form) {
+  const err = form.querySelector('#e_err'), btn = form.querySelector('#e_save');
+  err.textContent = ''; btn.disabled = true;
+  try { await API.update(id, readForm(form)); toast('Saved'); closeDetail(); await render(); }
+  catch (e) { err.textContent = e.message; }
+  finally { btn.disabled = false; }
+}
+function bindImei(form) {
+  for (const n of ['imei1', 'imei2']) {
+    const el = form.elements[n]; if (!el) continue;
+    const h = form.querySelector(`[data-imei="${el.id}"]`), base = h.textContent;
+    const chk = () => { const v = el.value.replace(/\D/g, ''); if (v.length === 15) { h.innerHTML = luhnOk(v) ? '<span class="ok">Check digit matches</span>' : '<span class="late">Check digit does not match. Ask the complainant to read it again.</span>'; } else h.textContent = v ? `${v.length} of 15 digits` : base; };
+    el.addEventListener('input', chk); chk();
+  }
+}
+
+/* ---------- developer: dashboard ---------- */
+async function dashView() {
+  const to = todayKey(), from = addDays(to, -(state.range - 1));
+  const rowsD = await API.dashboard(from, to);
+  const days = []; for (let k = from; k <= to; k = addDays(k, 1)) days.push(k);
+  const weekly = days.length > 45;
+  const buckets = new Map();
+  const bk = k => { if (!weekly) return k; const d = new Date(k + 'T12:00:00+01:00'); const wd = (d.getUTCDay() + 6) % 7; return addDays(k, -wd); };
+  for (const k of days) buckets.set(bk(k), 0);
+  for (const r of rowsD) { const b = bk(dayKey(r.received_at)); buckets.set(b, (buckets.get(b) || 0) + 1); }
+  const series = [...buckets.entries()];
+  const max = Math.max(1, ...series.map(s => s[1]));
+  const peak = series.reduce((a, b) => b[1] > a[1] ? b : a, ['', 0]);
+  const total = rowsD.length;
+  const done = rowsD.filter(r => r.resolved_at);
+  const hrs = done.map(r => (new Date(r.resolved_at) - new Date(r.received_at)) / 36e5).sort((a, b) => a - b);
+  const median = hrs.length ? hrs[Math.floor(hrs.length / 2)] : 0;
+  const inTarget = done.filter(r => dayKey(r.resolved_at) <= addDays(dayKey(r.received_at), 1)).length;
+  const open = rowsD.filter(r => ACTIVE.includes(r.status)).length;
+  const count = (key, list) => { const m = new Map(); for (const r of rowsD) { const v = key(r); if (v) m.set(v, (m.get(v) || 0) + 1); } return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([v, n]) => [list ? lab(list, v) : v, n]); };
+  const hbars = (title, data) => { const mx = Math.max(1, ...data.map(d => d[1])); return `<section class="sec"><div class="head"><h3>${esc(title)}</h3></div>${data.length ? data.map(([t, n], i) => `<div class="hb${i === 0 ? ' top' : ''}"><span class="lab">${esc(t)}</span><span class="tr"><i style="width:${(n / mx * 100).toFixed(1)}%"></i></span><b>${n}</b></div>`).join('') : '<div class="empty">None in this period.</div>'}</section>`; };
+  const byWd = Array(7).fill(0); for (const r of rowsD) byWd[(new Date(dayKey(r.received_at) + 'T12:00:00+01:00').getUTCDay() + 6) % 7]++;
+  const wdNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const per = weekly ? 'week' : 'day';
+  const avg = total / Math.max(1, weekly ? series.length : days.length);
+  const fmtH = h => h < 24 ? Math.round(h) + ' h' : (h / 24).toFixed(1) + ' days';
+  const title = peak[1] ? `Busiest ${per}: ${weekly ? 'week of ' : ''}${fmtDay(peak[0])}, with ${peak[1]} complaints` : 'No complaints in this period';
+  return `<div class="bar"><div><p class="hint" style="margin:0 0 4px;color:var(--red);font-weight:600">Developer only</p><h1>${esc(title)}</h1></div>
+    <div class="seg" role="group" aria-label="Period">${[7, 30, 90, 365].map(n => `<button type="button" class="small" data-range="${n}" aria-pressed="${state.range === n}">${n === 365 ? '12 months' : n + ' days'}</button>`).join('')}</div></div>
+  <p class="hint">${esc(fmtD(from))} to ${esc(fmtD(to))}, by the day each complaint was received.</p>
+  <div class="kpis" style="margin-top:14px">
+    <div><b>${total}</b><span>complaints received</span></div>
+    <div><b>${avg.toFixed(1)}</b><span>average per ${per}</span></div>
+    <div><b>${total ? Math.round(done.length / total * 100) : 0}%</b><span>resolved (${done.length})</span></div>
+    <div><b>${done.length ? Math.round(inTarget / done.length * 100) : 0}%</b><span>resolved by the next day</span></div>
+    <div><b>${done.length ? fmtH(median) : '0'}</b><span>median time to resolve</span></div>
+    <div><b style="color:${open ? 'var(--red)' : 'inherit'}">${open}</b><span>from this period still open</span></div>
+  </div>
+  <section class="sec"><div class="head"><h2>Complaints per ${per}</h2><p>The tallest bar is marked in red</p></div>
+    <div class="chart" role="img" aria-label="Complaints per ${per}, highest ${peak[1]}">${series.map(([k, n]) => `<div class="${n === peak[1] && n ? 'hi' : ''}" style="height:${(n / max * 100).toFixed(1)}%" title="${esc(fmtDay(k))}: ${n}"></div>`).join('')}</div>
+    <div class="axis"><span>${esc(fmtDay(series[0][0]))}</span><span>${esc(fmtDay(series[Math.floor(series.length / 2)][0]))}</span><span>${esc(fmtDay(series[series.length - 1][0]))}</span></div>
+  </section>
+  <div class="cols">
+    ${hbars('By complaint type', count(r => r.category, CATS))}
+    ${hbars('By network', count(r => r.operator, OPS))}
+    ${hbars('By state', count(r => r.state))}
+    ${hbars('By day of the week', byWd.map((n, i) => [wdNames[i], n]))}
+    ${hbars('How they came in', count(r => r.channel, CH))}
+    ${hbars('Assigned staff', count(r => r.assigned_name || 'Not assigned'))}
+  </div>
+  <section class="sec"><div class="head"><h2>How the data is stored</h2><p>The PostgreSQL tables behind the app</p></div>
+    <div class="schema">
+      <div><h3>staff</h3><code>id, staff_no, full_name, email, unit, role (staff or developer), password_hash, active, created_at, last_login_at</code></div>
+      <div><h3>complaints</h3><code>id, ref_no, received_at, channel, inbox_email, sender_email, complainant_name, msisdn, alt_phone, state, operator, device_make, device_model, imei1, imei2, notice_date, category, description, priority, status, assigned_to, resolution_code, resolution_notes, reply_sent, resolved_at, resolved_by, created_by, created_at, updated_at</code></div>
+      <div><h3>audit_log</h3><code>id, at, staff_id, action, complaint_id, changes (old and new values), note</code></div>
+      <div><h3>Lookup tables</h3><code>complaint_categories, resolution_codes, operators (code, label, sort)</code></div>
+    </div></section>`;
+}
+
+/* ---------- developer: staff ---------- */
+async function staffView() {
+  const list = await API.staffList();
+  return `<div class="bar"><div><p class="hint" style="margin:0 0 4px;color:var(--red);font-weight:600">Developer only</p><h1>Staff accounts</h1></div></div>
+  <p class="hint">Each PHZO staff member signs in with their own account. Switch an account off when someone leaves; their past entries keep their name.</p>
+  <table class="tbl stack" style="margin-top:10px"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Last sign-in</th><th>Account</th></tr></thead><tbody>
+  ${list.map(s => `<tr><td><b>${esc(s.full_name)}</b><span class="sub">${esc(s.staff_no)} · ${esc(s.unit)}</span></td><td>${esc(s.email)}</td>
+    <td><select aria-label="Role for ${esc(s.full_name)}" data-role="${esc(s.id)}" style="min-width:130px">${opts([['staff', 'Staff'], ['developer', 'Developer']], s.role)}</select></td>
+    <td>${esc(s.last_login_at ? fmtDT(s.last_login_at) : 'Never')}</td>
+    <td style="white-space:nowrap"><button type="button" class="small ${s.active ? 'ghost' : ''}" data-toggle="${esc(s.id)}" data-on="${s.active}">${s.active ? 'Switch off' : 'Switch on'}</button> <button type="button" class="small ghost" data-pw="${esc(s.id)}">New password</button></td></tr>`).join('')}
+  </tbody></table>
+  <div id="pwbox"></div>
+  <form id="sform" class="sec" style="margin-top:30px" novalidate><div class="head"><h2>Add a staff member</h2></div>
+    <div class="grid">
+      <label for="s_full_name">Full name<input id="s_full_name" name="full_name"></label>
+      <label for="s_staff_no">Staff number<input id="s_staff_no" name="staff_no"></label>
+      <label for="s_email">Staff email<input id="s_email" name="email" type="email"></label>
+      <label for="s_unit">Unit<input id="s_unit" name="unit" placeholder="Consumer Affairs"></label>
+      <label for="s_role">Role<select id="s_role" name="role">${opts([['staff', 'Staff'], ['developer', 'Developer']], 'staff')}</select></label>
+      <label for="s_pw">First password<input id="s_pw" name="password" type="password" autocomplete="new-password"><span class="hint">At least 8 characters. Share it with them in person.</span></label>
+    </div>
+    <div class="err" id="s_err" role="alert"></div><button type="submit">Add staff member</button></form>`;
+}
+
+/* ---------- developer: audit ---------- */
+async function auditView() {
+  const list = await API.audit();
+  const what = { sign_in: 'Signed in', sign_in_failed: 'Failed sign-in', sign_out: 'Signed out', create: 'Logged complaint', update: 'Changed complaint', note: 'Added note', staff_create: 'Added staff', staff_update: 'Changed staff account' };
+  return `<div class="bar"><div><p class="hint" style="margin:0 0 4px;color:var(--red);font-weight:600">Developer only</p><h1>Audit log</h1></div></div>
+  <p class="hint">The latest 300 actions. Entries are never edited or removed.</p>
+  <table class="tbl stack"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Complaint</th><th>Details</th></tr></thead><tbody>
+  ${list.map(a => `<tr><td style="white-space:nowrap">${esc(fmtDT(a.at))}</td><td>${esc(a.staff_name || 'Unknown')}</td><td${a.action === 'sign_in_failed' ? ' class="late"' : ''}>${esc(what[a.action] || a.action)}</td><td>${esc(a.ref_no)}</td>
+  <td>${esc(a.changes ? Object.entries(a.changes).map(([k, [o, n]]) => `${fieldName(k)}: ${showVal(k, o)} → ${showVal(k, n)}`).join('; ') : '')}${a.note ? ' “' + esc(a.note) + '”' : ''}</td></tr>`).join('')}</tbody></table>`;
+}
+
+/* ---------- render + events ---------- */
+async function render() {
+  if (!state.me) { app.innerHTML = signInView(); bindSignIn(); return; }
+  if (DEVNAV.some(d => d[0] === state.view) && !isDev()) state.view = 'today';
+  try { state.staff = await API.staffList(); } catch (e) { state.staff = []; }
+  let inner = '';
+  try {
+    inner = state.view === 'list' ? await listView() : state.view === 'new' ? newView() : state.view === 'dash' ? await dashView() : state.view === 'staff' ? await staffView() : state.view === 'audit' ? await auditView() : await todayView();
+  } catch (e) { inner = `<h1>Something went wrong</h1><p>${esc(e.message)}</p>`; }
+  if (!state.me) return render();
+  app.innerHTML = shell(inner);
+  bindShell();
+}
+function bindSignIn() {
+  const f = document.getElementById('login');
+  document.querySelectorAll('[data-fill]').forEach(b => b.onclick = () => { f.elements.email.value = b.dataset.fill; f.elements.password.value = 'Demo@2026'; f.elements.password.focus(); });
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const err = document.getElementById('li_err'), btn = document.getElementById('li_go');
+    err.textContent = ''; btn.disabled = true;
+    try { state.me = await API.login(f.elements.email.value, f.elements.password.value); state.view = 'today'; await render(); }
+    catch (x) { err.textContent = x.message; btn.disabled = false; }
+  };
+}
+function bindShell() {
+  document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { state.view = b.dataset.view; closeDetail(); render(); });
+  document.getElementById('signout').onclick = async () => { await API.logout(); state.me = null; closeDetail(); render(); };
+  const rd = document.getElementById('resetDemo');
+  if (rd) rd.onclick = async () => { if (rd.dataset.sure) { const id = state.me.id; Demo.reset(); Demo.restore(id); state.me = await Demo.me(); state.draft = null; toast('Sample data reset'); render(); } else { rd.dataset.sure = 1; rd.textContent = 'Press again to wipe your changes'; } };
+  document.querySelectorAll('[data-open]').forEach(tr => { tr.onclick = () => openDetail(tr.dataset.open); tr.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(tr.dataset.open); } }; });
+  const cs = document.getElementById('copySum');
+  if (cs) cs.onclick = () => navigator.clipboard.writeText(state.summary).then(() => toast('Day summary copied'), () => toast('Copy did not work here. Select and copy the numbers instead.'));
+  const filt = document.getElementById('filt');
+  if (filt) {
+    let tm;
+    const go = () => { state.filters = Object.fromEntries(new FormData(filt)); API.complaints(state.filters).then(list => { document.getElementById('listRows').innerHTML = rows(list.slice(0, 250), 'No complaints match these filters.'); filt.nextElementSibling.textContent = `${list.length} complaint${list.length === 1 ? '' : 's'} match.`; bindRows(); }); };
+    filt.addEventListener('input', e => { clearTimeout(tm); tm = setTimeout(go, e.target.type === 'search' ? 200 : 0); });
+  }
+  const cf = document.getElementById('cform');
+  if (cf) {
+    bindImei(cf);
+    cf.addEventListener('input', () => { state.draft = readForm(cf); delete state.draft.note; });
+    document.getElementById('n_clear').onclick = () => { state.draft = null; render(); };
+    cf.onsubmit = async e => {
+      e.preventDefault();
+      const err = document.getElementById('n_err'), btn = document.getElementById('n_save');
+      err.textContent = ''; btn.disabled = true;
+      try { const c = await API.create(readForm(cf)); state.draft = null; toast('Saved as ' + c.ref_no); state.view = 'list'; state.filters = { ...state.filters, q: '', status: '' }; await render(); }
+      catch (x) { err.textContent = x.message; btn.disabled = false; }
+    };
+  }
+  document.querySelectorAll('[data-range]').forEach(b => b.onclick = () => { state.range = +b.dataset.range; render(); });
+  document.querySelectorAll('[data-toggle]').forEach(b => b.onclick = async () => { try { await API.editStaff(b.dataset.toggle, { active: b.dataset.on !== 'true' }); render(); } catch (e) { toast(e.message); } });
+  document.querySelectorAll('[data-role]').forEach(s => s.onchange = async () => { try { await API.editStaff(s.dataset.role, { role: s.value }); toast('Role changed'); } catch (e) { toast(e.message); } render(); });
+  document.querySelectorAll('[data-pw]').forEach(b => b.onclick = () => {
+    const s = state.staff.find(x => String(x.id) === b.dataset.pw);
+    const box = document.getElementById('pwbox');
+    box.innerHTML = `<form id="pwf" class="sec" style="margin-top:20px" novalidate><div class="head"><h3>New password for ${esc(s.full_name)}</h3></div><div class="grid"><label for="pw_new">New password<input id="pw_new" type="password" autocomplete="new-password"></label></div><div class="err" id="pw_err" role="alert"></div><p style="display:flex;gap:10px"><button type="submit">Set password</button><button type="button" class="ghost" id="pw_x">Cancel</button></p></form>`;
+    document.getElementById('pw_x').onclick = () => box.innerHTML = '';
+    document.getElementById('pw_new').focus();
+    document.getElementById('pwf').onsubmit = async e => { e.preventDefault(); try { await API.editStaff(s.id, { password: document.getElementById('pw_new').value }); box.innerHTML = ''; toast('Password changed'); } catch (x) { document.getElementById('pw_err').textContent = x.message; } };
+  });
+  const sf = document.getElementById('sform');
+  if (sf) sf.onsubmit = async e => { e.preventDefault(); try { await API.addStaff(Object.fromEntries(new FormData(sf))); toast('Staff member added'); render(); } catch (x) { document.getElementById('s_err').textContent = x.message; } };
+}
+function bindRows() { document.querySelectorAll('#listRows [data-open]').forEach(tr => { tr.onclick = () => openDetail(tr.dataset.open); tr.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(tr.dataset.open); } }; }); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.querySelector('.shade')) closeDetail(); });
+
+async function start(saved) {
+  saved = saved || {};
+  if (DEMO && saved.uid) Demo.restore(saved.uid);
+  state.me = await API.me();
+  if (saved.view) state.view = saved.view;
+  if (saved.filters) state.filters = saved.filters;
+  if (saved.range) state.range = saved.range;
+  if (saved.draft) state.draft = saved.draft;
+  await render();
+  if (state.me && saved.openId) openDetail(saved.openId);
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+}
+</script>
+</body>
+</html>
