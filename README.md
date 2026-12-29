@@ -46,7 +46,9 @@ The first start creates the developer account from `ADMIN_EMAIL` and `ADMIN_PASS
 
 ## Deploy on Render
 
-Push this folder to a GitHub repository, then in Render choose **New > Blueprint** and pick the repository. `render.yaml` creates the web service and a PostgreSQL database and generates `SESSION_SECRET`. Fill in `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `INBOX_EMAIL` when Render asks. Render's free database expires after about 30 days, so move to a paid database before real use.
+The live app runs as a free Render web service connected to a free Neon PostgreSQL database (Render allows only one free database per workspace). In the service's **Environment** settings, add `DATABASE_URL` (the Neon connection string), `SESSION_SECRET` (use Render's Generate button), `ADMIN_EMAIL`, `ADMIN_PASSWORD` and, if you like, `INBOX_EMAIL`. Saving redeploys the app; the first start creates the tables and the developer account. Until `DATABASE_URL` and `SESSION_SECRET` are set, the API answers with a message saying which setting is missing.
+
+`render.yaml` is a Blueprint for a fresh Render workspace that still has its free database slot: **New > Blueprint** creates the service and a Render database together.
 
 ## Deploy on Vercel
 

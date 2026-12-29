@@ -33,8 +33,18 @@ app.use(cookieSession({
   httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', maxAge: 10 * 3600 * 1000
 }));
 
+// Liveness check for Render; answers before the database is touched.
+app.get('/api/health', (req, res) => res.json({ ok: true, database: !!process.env.DATABASE_URL, secret: !!process.env.SESSION_SECRET }));
+
+// Refuse to run without the settings that keep sign-ins safe.
+app.use('/api', (req, res, next) => {
+  if (!process.env.DATABASE_URL) return res.status(503).json({ error: 'The app is not connected to its database yet. Add DATABASE_URL in the hosting settings.' });
+  if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) return res.status(503).json({ error: 'The app is missing SESSION_SECRET. Add it in the hosting settings.' });
+  next();
+});
+
 let ready = null;
-app.use((req, res, next) => { (ready ||= init().catch(e => { ready = null; throw e; })).then(() => next(), next); });
+app.use('/api', (req, res, next) => { (ready ||= init().catch(e => { ready = null; throw e; })).then(() => next(), next); });
 
 // State-changing requests must be JSON (with sameSite cookies this blocks cross-site form posts).
 app.use('/api', (req, res, next) => {
@@ -109,7 +119,6 @@ const developer = (req, res, next) => req.user.role === 'developer' ? next() : b
 const pubStaff = s => ({ id: s.id, staff_no: s.staff_no, full_name: s.full_name, email: s.email, unit: s.unit || '', role: s.role, active: s.active, created_at: s.created_at, last_login_at: s.last_login_at });
 
 const api = express.Router();
-api.get('/health', (req, res) => res.json({ ok: true }));
 
 api.post('/login', async (req, res) => {
   const email = String(req.body.email || '').trim().toLowerCase(), pw = String(req.body.password || '');
