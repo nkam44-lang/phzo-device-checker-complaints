@@ -51,7 +51,7 @@ main{padding-block:24px 64px}
 .demo button{min-height:30px;font-size:13px;padding:0 10px;border-width:1px}
 /* sign-in */
 .signin{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(24px,5vw,72px);align-items:start;padding-top:clamp(20px,5vw,64px)}
-.signin .big{font-size:clamp(64px,13vw,168px);font-stretch:112%;font-weight:800;line-height:.9;letter-spacing:-.02em}
+.signin .big{font-size:clamp(30px,4.2vw,52px);font-stretch:112%;font-weight:800;line-height:1.05;letter-spacing:-.01em}
 .signin .big span{color:var(--red)}
 .signin form{border-top:6px solid var(--ink);padding-top:18px;display:grid;gap:14px}
 .accts{border-top:1px solid var(--line);margin-top:18px;padding-top:12px;font-size:14px}
@@ -492,7 +492,7 @@ function signInView() {
   }
   return `<main class="band"><div class="wrap signin">
     <div><p class="hint" style="font-size:15px">NCC Port Harcourt Zonal Office</p>
-      <div class="big">Device<br>checker<br>complaints<span>.</span></div>
+      <div class="big">Device checker complaints<span>.</span></div>
       <p style="max-width:34em;margin-top:22px">Log every complaint about the device registration and verification notices, work it through, and close it the same or next day. ${OPEN_UI ? 'Pick your name so each entry carries it.' : 'Enter the office passcode, then pick your name so each entry carries it.'}</p>
       <p class="hint">${esc(fmtDay(k))} ${esc(k.slice(0, 4))}</p></div>
     <div>${panel}
