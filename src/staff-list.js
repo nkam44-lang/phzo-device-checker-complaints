@@ -2,6 +2,7 @@
 // that is not already in the staff table is added as a staff member. Names can be
 // switched off later under Staff accounts; switching off is kept across restarts.
 module.exports = [
+  'Nkamam Otunyenim',
   'Juliet Israel',
   'Oluwaseun Adewuyi',
   'Chizere Mondibo',

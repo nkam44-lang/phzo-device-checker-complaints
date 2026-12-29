@@ -135,6 +135,7 @@ legend{font-weight:800;font-stretch:112%;font-size:18px;padding:0 8px 0 0}
 {
 const CFG = window.APP_CONFIG || { mode: 'demo' };
 const DEMO = CFG.mode !== 'server';
+const OPEN_UI = CFG.access === 'open';
 const TZ = 'Africa/Lagos';
 
 /* ---------- lookups (keep in step with src/lookups.js) ---------- */
@@ -443,7 +444,7 @@ const API = DEMO ? Demo : Server;
 /* ---------- state ---------- */
 const state = { me: null, view: 'today', filters: { q: '', status: 'active', category: '', operator: '', assigned: '' }, range: 30, openId: null, draft: null, staff: [], office: null, entry: 'office' };
 const app = document.getElementById('app');
-const isDev = () => state.me && state.me.role === 'developer';
+const isDev = () => state.me && (state.me.role === 'developer' || OPEN_UI);
 window.claude?.hot?.snapshot?.(() => ({ uid: DEMO ? Demo.uid() : null, view: state.view, filters: state.filters, range: state.range, openId: state.openId, draft: state.draft }));
 
 function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 2600); }
@@ -471,6 +472,14 @@ function signInView() {
       <div class="err" id="op_err" role="alert">${o.error ? esc(o.error) : ''}</div>
       <button type="submit" id="op_go">Continue</button>
     </form>`;
+  } else if (OPEN_UI) {
+    panel = `<form id="pick" novalidate>
+      <h2>Who is logging?</h2>
+      <label for="op_who">Your name<select id="op_who" name="staff_id">${opts(o.staff.map(x => [x.id, x.full_name]), '', 'Pick your name')}</select></label>
+      <div class="hint">Your name goes on every complaint you log or change. If it is missing, add it under Staff accounts.</div>
+      <div class="err" id="pk_err" role="alert"></div>
+      <button type="submit" id="pk_go">Start</button>
+    </form>`;
   } else {
     panel = `<form id="pick" novalidate>
       <h2>Who is logging?</h2>
@@ -484,10 +493,10 @@ function signInView() {
   return `<main class="band"><div class="wrap signin">
     <div><p class="hint" style="font-size:15px">NCC Port Harcourt Zonal Office</p>
       <div class="big">Device<br>checker<br>complaints<span>.</span></div>
-      <p style="max-width:34em;margin-top:22px">Log every complaint about the device registration and verification notices, work it through, and close it the same or next day. Enter the office passcode, then pick your name so each entry carries it.</p>
+      <p style="max-width:34em;margin-top:22px">Log every complaint about the device registration and verification notices, work it through, and close it the same or next day. ${OPEN_UI ? 'Pick your name so each entry carries it.' : 'Enter the office passcode, then pick your name so each entry carries it.'}</p>
       <p class="hint">${esc(fmtDay(k))} ${esc(k.slice(0, 4))}</p></div>
     <div>${panel}
-    ${state.entry !== 'dev' ? `<p style="margin-top:22px"><button type="button" class="ghost small" data-entry="dev">Developer sign-in</button></p>` : ''}
+    ${state.entry !== 'dev' && !OPEN_UI ? `<p style="margin-top:22px"><button type="button" class="ghost small" data-entry="dev">Developer sign-in</button></p>` : ''}
     </div></div></main>`;
 }
 
@@ -500,7 +509,7 @@ function shell(inner) {
   <header class="top band"><div class="wrap">
     <div class="brand">Device checker complaints<small>NCC PHZO</small></div>
     <nav aria-label="Main">${items.map(([v, t]) => `<button type="button" data-view="${v}" class="${DEVNAV.some(d => d[0] === v) ? 'dev' : ''}"${state.view === v ? ' aria-current="page"' : ''}>${esc(t)}</button>`).join('')}</nav>
-    <div class="who"><span><b>${esc(state.me.full_name)}</b> · ${esc(state.me.role === 'developer' ? 'Developer' : 'Staff')}</span>${state.me.via === 'office' ? '<button type="button" class="ghost small" id="switchUser">Switch person</button><button type="button" class="ghost small" id="signout">Lock</button>' : '<button type="button" class="ghost small" id="signout">Sign out</button>'}</div>
+    <div class="who"><span><b>${esc(state.me.full_name)}</b>${OPEN_UI ? '' : ' · ' + esc(state.me.role === 'developer' ? 'Developer' : 'Staff')}</span>${OPEN_UI ? '<button type="button" class="ghost small" id="signout">Switch person</button>' : state.me.via === 'office' ? '<button type="button" class="ghost small" id="switchUser">Switch person</button><button type="button" class="ghost small" id="signout">Lock</button>' : '<button type="button" class="ghost small" id="signout">Sign out</button>'}</div>
   </div></header>
   <main class="band"><div class="wrap" id="view">${inner}</div></main>`;
 }
@@ -753,9 +762,9 @@ async function staffView() {
   const list = await API.staffList();
   const office = await API.officeStatus();
   return `<div class="bar"><div><p class="hint" style="margin:0 0 4px;color:var(--red);font-weight:600">Developer only</p><h1>Staff accounts</h1></div></div>
-  <form id="ocform" class="sec" novalidate style="margin-top:14px"><div class="head"><h2>Office passcode</h2><p>${office.set ? 'Set. Changing it signs every staff member out.' : '<span class="late">Not set yet. Staff cannot get in until you set it.</span>'}</p></div>
+  ${OPEN_UI ? '<p class="hint" style="margin-top:14px">The app is open: anyone with the link can use every screen, so there is no passcode to set.</p>' : `<form id="ocform" class="sec" novalidate style="margin-top:14px"><div class="head"><h2>Office passcode</h2><p>${office.set ? 'Set. Changing it signs every staff member out.' : '<span class="late">Not set yet. Staff cannot get in until you set it.</span>'}</p></div>
     <div class="grid"><label for="oc_new">${office.set ? 'New office passcode' : 'Office passcode'}<input id="oc_new" type="password" autocomplete="new-password"><span class="hint">At least 6 characters. Share it with PHZO staff in person.</span></label></div>
-    <div class="err" id="oc_err" role="alert"></div><button type="submit">${office.set ? 'Change passcode' : 'Set passcode'}</button></form>
+    <div class="err" id="oc_err" role="alert"></div><button type="submit">${office.set ? 'Change passcode' : 'Set passcode'}</button></form>`}
   <h2 style="margin-top:8px">People</h2>
   <p class="hint">Staff get in with the office passcode and pick their name from this list. Developers sign in with email and password. Switch a person off when they leave; their past entries keep their name.</p>
   <table class="tbl stack" style="margin-top:10px"><thead><tr><th>Name</th><th>Email and entry</th><th>Role</th><th>Last sign-in</th><th>Account</th></tr></thead><tbody>
@@ -815,7 +824,8 @@ function bindSignIn() {
   const p = document.getElementById('pick');
   if (p) {
     p.onsubmit = e => { e.preventDefault(); busy('pk_go', 'pk_err', async () => { if (!p.elements.staff_id.value) throw new Error('Pick your name first.'); state.me = await API.officeEnter(p.elements.staff_id.value); state.view = 'today'; await render(); }); };
-    document.getElementById('lockNow').onclick = async () => { await API.logout(false); state.office = null; render(); };
+    const ln = document.getElementById('lockNow');
+    if (ln) ln.onclick = async () => { await API.logout(false); state.office = null; render(); };
   }
 }
 function bindShell() {

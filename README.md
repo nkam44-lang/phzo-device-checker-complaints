@@ -12,6 +12,10 @@ A staff app for the NCC Port Harcourt Zonal Office to log and resolve complaints
 - **Work and resolve.** Open any complaint to change status, reassign, record how it was resolved, tick that the reply went out and add working notes. Every change is kept in the complaint's history with who made it, when, and the old and new values.
 - **Developer only: Dashboard, Staff accounts, Audit log.** Only accounts with the `developer` role see these tabs, and the server refuses these API calls for anyone else. The dashboard shows complaints per day (per week for longer periods), busiest day, resolution rate, share resolved by the next day, median time to resolve, and breakdowns by type, network, state, weekday, channel and staff.
 
+## Open mode
+
+Set `ACCESS_MODE=open` to run with no sign-in at all: people only pick their name, and every screen, including the dashboard, staff accounts and audit log, is open to anyone with the link. Subscribers' names, phone numbers and IMEIs are then visible to anyone who finds the address. Remove the setting to go back to the office passcode and developer sign-in.
+
 ## Database
 
 PostgreSQL. `schema.sql` creates everything and is safe to run again; the app runs it on every start.
@@ -44,6 +48,7 @@ The first start creates the developer account from `ADMIN_EMAIL` and `ADMIN_PASS
 | `ADMIN_NAME` | no | Name shown for the developer account |
 | `INBOX_EMAIL` | no | The NCC mailbox complaints arrive at; filled in on new complaints |
 | `SEED_SAMPLE_DATA`, `DEMO_PASSWORD` | no | Set `SEED_SAMPLE_DATA=true` and a `DEMO_PASSWORD` once to load made-up staff and complaints for a demo (the demo password also becomes the office passcode). Leave it off for real use |
+| `ACCESS_MODE` | no | `open` turns off all sign-in (see Open mode). Leave it out for the office passcode |
 | `NODE_ENV` | yes | `production` on a server (makes the cookie secure) |
 
 ## Deploy on Render

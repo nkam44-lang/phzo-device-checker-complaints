@@ -10,6 +10,9 @@ const L = require('./lookups');
 const { init } = require('./init');
 
 const TZ = 'Africa/Lagos';
+// ACCESS_MODE=open: no passcode and no developer sign-in; people only pick their name,
+// and every screen, the dashboard included, is open to anyone with the link.
+const OPEN = process.env.ACCESS_MODE === 'open';
 const ACTIVE = ['open', 'in_progress', 'escalated'];
 const DONE = ['resolved', 'closed'];
 const FIELDS = ['received_at', 'channel', 'inbox_email', 'sender_email', 'complainant_name', 'msisdn', 'alt_phone', 'state', 'operator', 'device_make', 'device_model', 'imei1', 'imei2', 'notice_date', 'category', 'description', 'priority', 'status', 'assigned_to', 'resolution_code', 'resolution_notes', 'reply_sent'];
@@ -120,8 +123,8 @@ async function auth(req, res, next) {
   const stale = r && r.sessions_reset_at && +r.sessions_reset_at > (req.session.at || 0);
   const viaOffice = req.session.via === 'office';
   const o = viaOffice ? await officeState() : null;
-  const passcodeChanged = viaOffice && (!o.set || +o.at > (req.session.office_at || 0));
-  if (!r || !r.active || stale || passcodeChanged || (viaOffice && r.role !== 'staff')) { req.session = null; return bad(res, 'Please sign in again.', 401); }
+  const passcodeChanged = viaOffice && !OPEN && (!o.set || +o.at > (req.session.office_at || 0));
+  if (!r || !r.active || stale || passcodeChanged || (viaOffice && !OPEN && r.role !== 'staff')) { req.session = null; return bad(res, 'Please sign in again.', 401); }
   delete r.sessions_reset_at;
   req.user = r;
   next();
@@ -131,10 +134,11 @@ async function officeState() {
   return rows[0] ? { set: true, hash: rows[0].value, at: rows[0].updated_at } : { set: false };
 }
 const officeOpen = async req => {
+  if (OPEN) return true;
   const o = await officeState();
   return o.set && req.session && req.session.office_at && +o.at <= req.session.office_at && Date.now() - req.session.office_at < 12 * 3600 * 1000;
 };
-const developer = (req, res, next) => req.user.role === 'developer' ? next() : bad(res, 'Only the developer account can open this.', 403);
+const developer = (req, res, next) => OPEN || req.user.role === 'developer' ? next() : bad(res, 'Only the developer account can open this.', 403);
 const pubStaff = s => ({ id: s.id, staff_no: s.staff_no || '', full_name: s.full_name, email: s.email || '', unit: s.unit || '', role: s.role, active: s.active, has_password: !!s.password_hash, created_at: s.created_at, last_login_at: s.last_login_at });
 
 const api = express.Router();
@@ -171,6 +175,7 @@ api.post('/logout', async (req, res) => {
 
 /* ---------- shared office passcode ---------- */
 api.get('/office', async (req, res) => {
+  if (OPEN) return res.json({ open: true, set: true, unlocked: true, staff: (await q('SELECT id, full_name FROM staff WHERE active ORDER BY full_name')).rows });
   const o = await officeState();
   const unlocked = await officeOpen(req);
   const staff = unlocked ? (await q("SELECT id, full_name FROM staff WHERE active AND role='staff' ORDER BY full_name")).rows : [];
@@ -194,13 +199,13 @@ api.post('/office/unlock', async (req, res) => {
 });
 api.post('/office/enter', async (req, res) => {
   if (!(await officeOpen(req))) return bad(res, 'Enter the office passcode first.', 401);
-  const { rows } = await q("SELECT * FROM staff WHERE id=$1 AND active AND role='staff'", [parseInt(req.body.staff_id, 10) || 0]);
+  const { rows } = await q(`SELECT * FROM staff WHERE id=$1 AND active ${OPEN ? '' : "AND role='staff'"}`, [parseInt(req.body.staff_id, 10) || 0]);
   const s = rows[0]; if (!s) return bad(res, 'Pick your name from the list.');
-  const office_at = req.session.office_at;
+  const office_at = req.session.office_at || Date.now();
   req.session = { uid: s.id, at: Date.now(), via: 'office', office_at };
   await q('UPDATE staff SET last_login_at=now() WHERE id=$1', [s.id]);
   await audit({ query: q }, s.id, 'office_enter');
-  res.json({ user: { ...pubStaff(s), via: 'office' } });
+  res.json({ user: { ...pubStaff(s), via: 'office', open: OPEN } });
 });
 api.put('/office/passcode', auth, developer, async (req, res) => {
   const p = String(req.body.passcode || '');
@@ -209,7 +214,7 @@ api.put('/office/passcode', auth, developer, async (req, res) => {
   await audit({ query: q }, req.user.id, 'passcode_change');
   res.json({ ok: true });
 });
-api.get('/me', auth, (req, res) => res.json({ user: { ...req.user, via: req.session.via || 'password' } }));
+api.get('/me', auth, (req, res) => res.json({ user: { ...req.user, via: req.session.via || 'password', open: OPEN } }));
 
 /* ---------- staff ---------- */
 api.get('/staff', auth, async (req, res) => {
@@ -335,7 +340,7 @@ app.use('/api', api);
 
 /* ---------- front end ---------- */
 const page = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8')
-  .replace('<!--APP_CONFIG-->', `<script>window.APP_CONFIG=${JSON.stringify({ mode: 'server', inbox: process.env.INBOX_EMAIL || '' }).replace(/</g, '\\u003c')}</script>`);
+  .replace('<!--APP_CONFIG-->', `<script>window.APP_CONFIG=${JSON.stringify({ mode: 'server', access: OPEN ? 'open' : 'passcode', inbox: process.env.INBOX_EMAIL || '' }).replace(/</g, '\\u003c')}</script>`);
 app.get(/^(?!\/api).*/, (req, res) => res.type('html').send(page));
 
 app.use((err, req, res, next) => {
