@@ -34,6 +34,9 @@ async function init() {
       }
     }
 
+    for (const name of require('./staff-list'))
+      await c.query(`INSERT INTO staff (full_name, role) SELECT $1, 'staff' WHERE NOT EXISTS (SELECT 1 FROM staff WHERE lower(full_name)=lower($1))`, [name]);
+
     if (process.env.SEED_SAMPLE_DATA === 'true') {
       const n = (await c.query('SELECT count(*)::int AS n FROM complaints')).rows[0].n;
       if (!n) await seedSample(c);

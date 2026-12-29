@@ -6,7 +6,7 @@
 -- that sees the dashboard, staff accounts and the audit log.
 CREATE TABLE IF NOT EXISTS staff (
   id             SERIAL PRIMARY KEY,
-  staff_no       TEXT NOT NULL UNIQUE,
+  staff_no       TEXT UNIQUE,
   full_name      TEXT NOT NULL,
   email          TEXT UNIQUE,                       -- needed for developer sign-in only
   unit           TEXT,
@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS staff (
 
 ALTER TABLE staff ADD COLUMN IF NOT EXISTS sessions_reset_at TIMESTAMPTZ;
 ALTER TABLE staff ALTER COLUMN email DROP NOT NULL;
+ALTER TABLE staff ALTER COLUMN staff_no DROP NOT NULL;
 ALTER TABLE staff ALTER COLUMN password_hash DROP NOT NULL;
 
 -- App settings. 'office_passcode' holds the bcrypt hash of the shared office passcode.

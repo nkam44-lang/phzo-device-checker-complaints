@@ -128,7 +128,7 @@ const officeOpen = async req => {
   return o.set && req.session && req.session.office_at && +o.at <= req.session.office_at && Date.now() - req.session.office_at < 12 * 3600 * 1000;
 };
 const developer = (req, res, next) => req.user.role === 'developer' ? next() : bad(res, 'Only the developer account can open this.', 403);
-const pubStaff = s => ({ id: s.id, staff_no: s.staff_no, full_name: s.full_name, email: s.email || '', unit: s.unit || '', role: s.role, active: s.active, has_password: !!s.password_hash, created_at: s.created_at, last_login_at: s.last_login_at });
+const pubStaff = s => ({ id: s.id, staff_no: s.staff_no || '', full_name: s.full_name, email: s.email || '', unit: s.unit || '', role: s.role, active: s.active, has_password: !!s.password_hash, created_at: s.created_at, last_login_at: s.last_login_at });
 
 const api = express.Router();
 
@@ -211,13 +211,13 @@ api.get('/staff', auth, async (req, res) => {
 });
 api.post('/staff', auth, developer, async (req, res) => {
   const b = req.body, s = { full_name: String(b.full_name || '').trim(), staff_no: String(b.staff_no || '').trim(), email: String(b.email || '').trim().toLowerCase(), unit: String(b.unit || '').trim(), role: b.role === 'developer' ? 'developer' : 'staff' };
-  if (!s.full_name || !s.staff_no) return bad(res, 'Enter the name and staff number.');
+  if (!s.full_name) return bad(res, 'Enter the name.');
   if (s.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s.email)) return bad(res, 'That email looks incomplete.');
   const pw = String(b.password || '');
   if (s.role === 'developer' && (!s.email || pw.length < 8)) return bad(res, 'A developer needs an email and a password of at least 8 characters.');
   if (pw && pw.length < 8) return bad(res, 'The password needs at least 8 characters.');
   try {
-    const { rows } = await q('INSERT INTO staff (staff_no,full_name,email,unit,role,password_hash) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *', [s.staff_no, s.full_name, s.email || null, s.unit, s.role, pw ? await bcrypt.hash(pw, 10) : null]);
+    const { rows } = await q('INSERT INTO staff (staff_no,full_name,email,unit,role,password_hash) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *', [s.staff_no || null, s.full_name, s.email || null, s.unit, s.role, pw ? await bcrypt.hash(pw, 10) : null]);
     await audit({ query: q }, req.user.id, 'staff_create', null, { staff: ['', s.full_name] });
     res.json(pubStaff(rows[0]));
   } catch (e) { if (e.code === '23505') return bad(res, 'Someone already uses that email or staff number.', 409); throw e; }

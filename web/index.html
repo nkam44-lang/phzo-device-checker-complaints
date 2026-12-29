@@ -386,7 +386,7 @@ const Demo = (() => {
     async addStaff(s) {
       need('developer');
       s.email = (s.email || '').trim(); s.password = s.password || '';
-      if (!s.full_name || !s.staff_no) throw new Error('Enter the name and staff number.');
+      if (!s.full_name) throw new Error('Enter the name.');
       if (s.role === 'developer' && (!s.email || s.password.length < 8)) throw new Error('A developer needs an email and a password of at least 8 characters.');
       if (s.password && s.password.length < 8) throw new Error('The password needs at least 8 characters.');
       if (s.email && db.staff.some(x => (x.email || '').toLowerCase() === s.email.toLowerCase())) throw new Error('Someone already uses that email.');
@@ -759,7 +759,7 @@ async function staffView() {
   <h2 style="margin-top:8px">People</h2>
   <p class="hint">Staff get in with the office passcode and pick their name from this list. Developers sign in with email and password. Switch a person off when they leave; their past entries keep their name.</p>
   <table class="tbl stack" style="margin-top:10px"><thead><tr><th>Name</th><th>Email and entry</th><th>Role</th><th>Last sign-in</th><th>Account</th></tr></thead><tbody>
-  ${list.map(s => `<tr><td><b>${esc(s.full_name)}</b><span class="sub">${esc(s.staff_no)} · ${esc(s.unit)}</span></td><td>${esc(s.email || 'None')}<span class="sub">${s.role === 'developer' ? 'Email and password' : 'Office passcode'}</span></td>
+  ${list.map(s => `<tr><td><b>${esc(s.full_name)}</b><span class="sub">${esc([s.staff_no, s.unit].filter(Boolean).join(' · '))}</span></td><td>${esc(s.email || 'None')}<span class="sub">${s.role === 'developer' ? 'Email and password' : 'Office passcode'}</span></td>
     <td><select aria-label="Role for ${esc(s.full_name)}" data-role="${esc(s.id)}" style="min-width:130px">${opts([['staff', 'Staff'], ['developer', 'Developer']], s.role)}</select></td>
     <td>${esc(s.last_login_at ? fmtDT(s.last_login_at) : 'Never')}</td>
     <td style="white-space:nowrap"><button type="button" class="small ${s.active ? 'ghost' : ''}" data-toggle="${esc(s.id)}" data-on="${s.active}">${s.active ? 'Switch off' : 'Switch on'}</button> ${s.role === 'developer' ? `<button type="button" class="small ghost" data-pw="${esc(s.id)}">New password</button>` : ''}</td></tr>`).join('')}
@@ -768,7 +768,7 @@ async function staffView() {
   <form id="sform" class="sec" style="margin-top:30px" novalidate><div class="head"><h2>Add a staff member</h2></div>
     <div class="grid">
       <label for="s_full_name">Full name<input id="s_full_name" name="full_name"></label>
-      <label for="s_staff_no">Staff number<input id="s_staff_no" name="staff_no"></label>
+      <label for="s_staff_no">Staff number<input id="s_staff_no" name="staff_no"><span class="hint">Optional</span></label>
       <label for="s_email">Email<input id="s_email" name="email" type="email"><span class="hint">Needed for developers only</span></label>
       <label for="s_unit">Unit<input id="s_unit" name="unit" placeholder="Consumer Affairs"></label>
       <label for="s_role">Role<select id="s_role" name="role">${opts([['staff', 'Staff'], ['developer', 'Developer']], 'staff')}</select></label>
