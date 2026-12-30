@@ -23,14 +23,18 @@ async function init() {
     const { rows } = await c.query("SELECT count(*)::int AS n FROM staff WHERE role='developer'");
     if (!rows[0].n) {
       const email = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
-      const pw = process.env.ADMIN_PASSWORD || '';
-      if (email && pw.length >= 8) {
-        await c.query(`INSERT INTO staff (staff_no,full_name,email,unit,role,password_hash) VALUES ('DEV-001',$1,$2,'Developer','developer',$3)
-                       ON CONFLICT (email) DO UPDATE SET role='developer', active=TRUE`,
-          [process.env.ADMIN_NAME || 'App Developer', email, await bcrypt.hash(pw, 10)]);
+      // Without ADMIN_PASSWORD the developer signs in with the office passcode.
+      const pw = process.env.ADMIN_PASSWORD || process.env.OFFICE_PASSCODE || '';
+      if (email && pw.length >= (process.env.ADMIN_PASSWORD ? 8 : 6)) {
+        const name = process.env.ADMIN_NAME || 'App Developer', hash = await bcrypt.hash(pw, 10);
+        // If the developer is already on the staff list by name, turn that row into the developer.
+        const same = (await c.query('SELECT id FROM staff WHERE lower(full_name)=lower($1) AND email IS NULL ORDER BY id LIMIT 1', [name])).rows[0];
+        if (same) await c.query("UPDATE staff SET email=$2, role='developer', password_hash=$3, active=TRUE WHERE id=$1", [same.id, email, hash]);
+        else await c.query(`INSERT INTO staff (staff_no,full_name,email,unit,role,password_hash) VALUES (NULL,$1,$2,'Developer','developer',$3)
+                       ON CONFLICT (email) DO UPDATE SET role='developer', active=TRUE`, [name, email, hash]);
         console.log('Developer account created for', email);
       } else {
-        console.warn('No developer account yet: set ADMIN_EMAIL and ADMIN_PASSWORD (8+ characters) and restart.');
+        console.warn('No developer account yet: set ADMIN_EMAIL and either ADMIN_PASSWORD (8+ characters) or OFFICE_PASSCODE, and restart.');
       }
     }
 
@@ -41,6 +45,14 @@ async function init() {
       if (!cur || !(await bcrypt.compare(code, cur.value)))
         await c.query("INSERT INTO settings (key,value,updated_at) VALUES ('office_passcode',$1,$2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=EXCLUDED.updated_at", [await bcrypt.hash(code, 10), new Date()]);
     } else if (code) console.warn('OFFICE_PASSCODE must be at least 6 characters; ignored.');
+
+    // When the developer uses the office passcode, keep their password in step with it.
+    const devEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+    if (!process.env.ADMIN_PASSWORD && devEmail && code.length >= 6) {
+      const dev = (await c.query("SELECT id, password_hash FROM staff WHERE lower(email)=$1 AND role='developer'", [devEmail])).rows[0];
+      if (dev && !(dev.password_hash && await bcrypt.compare(code, dev.password_hash)))
+        await c.query('UPDATE staff SET password_hash=$2, sessions_reset_at=$3 WHERE id=$1', [dev.id, await bcrypt.hash(code, 10), new Date()]);
+    }
 
     for (const name of require('./staff-list'))
       await c.query(`INSERT INTO staff (full_name, role) SELECT $1, 'staff' WHERE NOT EXISTS (SELECT 1 FROM staff WHERE lower(full_name)=lower($1))`, [name]);

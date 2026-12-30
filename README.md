@@ -44,7 +44,7 @@ The first start creates the developer account from `ADMIN_EMAIL` and `ADMIN_PASS
 |---|---|---|
 | `DATABASE_URL` | yes | PostgreSQL connection string (`POSTGRES_URL` also works) |
 | `SESSION_SECRET` | no | Long random string used to sign the sign-in cookie. If it is not set, the app makes a random one once and keeps it in the database |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | first start | The developer account (password at least 8 characters) |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | first start | The developer account (password at least 8 characters). Without `ADMIN_PASSWORD` the developer signs in with `OFFICE_PASSCODE`, kept in step at each start |
 | `ADMIN_NAME` | no | Name shown for the developer account |
 | `INBOX_EMAIL` | no | The NCC mailbox complaints arrive at; filled in on new complaints |
 | `SEED_SAMPLE_DATA`, `DEMO_PASSWORD` | no | Set `SEED_SAMPLE_DATA=true` and a `DEMO_PASSWORD` once to load made-up staff and complaints for a demo (the demo password also becomes the office passcode). Leave it off for real use |
