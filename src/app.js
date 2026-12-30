@@ -10,9 +10,10 @@ const L = require('./lookups');
 const { init } = require('./init');
 
 const TZ = 'Africa/Lagos';
-// ACCESS_MODE=open: no passcode and no developer sign-in; people only pick their name,
+// Open by default: no passcode and no developer sign-in; people only pick their name,
 // and every screen, the dashboard included, is open to anyone with the link.
-const OPEN = process.env.ACCESS_MODE === 'open';
+// ACCESS_MODE=passcode brings back the office passcode and developer sign-in.
+const OPEN = process.env.ACCESS_MODE !== 'passcode';
 const ACTIVE = ['open', 'in_progress', 'escalated'];
 const DONE = ['resolved', 'closed'];
 const FIELDS = ['received_at', 'channel', 'inbox_email', 'sender_email', 'complainant_name', 'msisdn', 'alt_phone', 'state', 'operator', 'device_make', 'device_model', 'imei1', 'imei2', 'notice_date', 'category', 'description', 'priority', 'status', 'assigned_to', 'resolution_code', 'resolution_notes', 'reply_sent'];
