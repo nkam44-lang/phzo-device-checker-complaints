@@ -14,6 +14,10 @@ const TZ = 'Africa/Lagos';
 // with email and password. ACCESS_MODE=open turns all of that off: people only pick
 // their name, and every screen, the dashboard included, is open to anyone with the link.
 const OPEN = process.env.ACCESS_MODE === 'open';
+// ACCESS_MODE=names (the default): staff pick their name with no passcode; the
+// developer still signs in with email and password. ACCESS_MODE=passcode adds the
+// shared office passcode in front of the name list.
+const NAMES = !OPEN && process.env.ACCESS_MODE !== 'passcode';
 const ACTIVE = ['open', 'in_progress', 'escalated'];
 const DONE = ['resolved', 'closed'];
 const FIELDS = ['received_at', 'channel', 'inbox_email', 'sender_email', 'complainant_name', 'msisdn', 'alt_phone', 'state', 'operator', 'device_make', 'device_model', 'imei1', 'imei2', 'notice_date', 'category', 'description', 'priority', 'status', 'assigned_to', 'resolution_code', 'resolution_notes', 'reply_sent'];
@@ -124,7 +128,7 @@ async function auth(req, res, next) {
   const stale = r && r.sessions_reset_at && +r.sessions_reset_at > (req.session.at || 0);
   const viaOffice = req.session.via === 'office';
   const o = viaOffice ? await officeState() : null;
-  const passcodeChanged = viaOffice && !OPEN && (!o.set || +o.at > (req.session.office_at || 0));
+  const passcodeChanged = viaOffice && !OPEN && !NAMES && (!o.set || +o.at > (req.session.office_at || 0));
   if (!r || !r.active || stale || passcodeChanged || (viaOffice && !OPEN && r.role !== 'staff')) { req.session = null; return bad(res, 'Please sign in again.', 401); }
   delete r.sessions_reset_at;
   req.user = r;
@@ -135,7 +139,7 @@ async function officeState() {
   return rows[0] ? { set: true, hash: rows[0].value, at: rows[0].updated_at } : { set: false };
 }
 const officeOpen = async req => {
-  if (OPEN) return true;
+  if (OPEN || NAMES) return true;
   const o = await officeState();
   return o.set && req.session && req.session.office_at && +o.at <= req.session.office_at && Date.now() - req.session.office_at < 12 * 3600 * 1000;
 };
@@ -177,6 +181,7 @@ api.post('/logout', async (req, res) => {
 /* ---------- shared office passcode ---------- */
 api.get('/office', async (req, res) => {
   if (OPEN) return res.json({ open: true, set: true, unlocked: true, staff: (await q('SELECT id, full_name FROM staff WHERE active ORDER BY full_name')).rows });
+  if (NAMES) return res.json({ names: true, set: true, unlocked: true, staff: (await q("SELECT id, full_name FROM staff WHERE active AND role='staff' ORDER BY full_name")).rows });
   const o = await officeState();
   const unlocked = await officeOpen(req);
   const staff = unlocked ? (await q("SELECT id, full_name FROM staff WHERE active AND role='staff' ORDER BY full_name")).rows : [];
@@ -342,7 +347,7 @@ app.use('/api', api);
 
 /* ---------- front end ---------- */
 const page = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8')
-  .replace('<!--APP_CONFIG-->', `<script>window.APP_CONFIG=${JSON.stringify({ mode: 'server', access: OPEN ? 'open' : 'passcode', inbox: process.env.INBOX_EMAIL || '' }).replace(/</g, '\\u003c')}</script>`);
+  .replace('<!--APP_CONFIG-->', `<script>window.APP_CONFIG=${JSON.stringify({ mode: 'server', access: OPEN ? 'open' : NAMES ? 'names' : 'passcode', inbox: process.env.INBOX_EMAIL || '' }).replace(/</g, '\\u003c')}</script>`);
 app.get(/^(?!\/api).*/, (req, res) => res.type('html').send(page));
 
 app.use((err, req, res, next) => {

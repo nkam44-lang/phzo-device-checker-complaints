@@ -48,7 +48,7 @@ The first start creates the developer account from `ADMIN_EMAIL` and `ADMIN_PASS
 | `ADMIN_NAME` | no | Name shown for the developer account |
 | `INBOX_EMAIL` | no | The NCC mailbox complaints arrive at; filled in on new complaints |
 | `SEED_SAMPLE_DATA`, `DEMO_PASSWORD` | no | Set `SEED_SAMPLE_DATA=true` and a `DEMO_PASSWORD` once to load made-up staff and complaints for a demo (the demo password also becomes the office passcode). Leave it off for real use |
-| `ACCESS_MODE` | no | `open` turns off all sign-in; leave it out or set `passcode` for the office passcode and developer sign-in |
+| `ACCESS_MODE` | no | Leave it out (or `names`) for staff picking their name with no passcode and the developer signing in; `passcode` adds the shared office passcode; `open` turns off all sign-in |
 | `OFFICE_PASSCODE` | no | The shared staff passcode, at least 6 characters. When set it wins at every start, and the Staff accounts page shows it is set here |
 | `NODE_ENV` | yes | `production` on a server (makes the cookie secure) |
 
