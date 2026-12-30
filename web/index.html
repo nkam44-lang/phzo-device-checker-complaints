@@ -593,7 +593,7 @@ async function listView() {
 const FORM = [
   ['received_at', 'Date and time received', 'datetime', null, 1],
   ['channel', 'How it came in', 'select', CH],
-  ['inbox_email', 'NCC short code Text was received', 'text', null, 0, 'The NCC short code the subscriber texted'],
+  ['inbox_email', 'NCC text Message code', 'text', null, 0, 'The NCC code the subscriber sent the text message to'],
   ['sender_email', 'Complainant email', 'email'],
   ['complainant_name', 'Complainant name', 'text', null, 1],
   ['msisdn', 'Phone number that got the notice', 'tel', null, 1, '11 digits, like 08035550142'],
