@@ -8,7 +8,7 @@ A staff app for the NCC Port Harcourt Zonal Office to log and resolve complaints
 - **Developer sign-in.** Developers sign in with their own email and password (stored as bcrypt hashes) through the "Developer sign-in" button. The office passcode never opens a developer account.
 - **Today.** The daily worklist: overdue complaints (still open and received before yesterday), complaints assigned to you, unassigned ones and today's intake, with a button that copies a short day summary.
 - **All complaints.** Search by reference, name, phone number, IMEI, email or device model, and filter by status, type, network and staff member.
-- **Log a complaint.** Received date and time, channel, the NCC text message code it came to, complainant details, network, state, device make and model, IMEI 1 and 2 (with a check-digit test), the date the SMS notice came, complaint type, priority, assignment and a first note. Each complaint gets a reference like `PHZO-DC-2026-00042`.
+- **Log a complaint.** Received date and time, channel, the NCC code that sent the message, complainant details, network, state, device make and model, IMEI 1 and 2 (with a check-digit test), the date the SMS notice came, complaint type, priority, assignment and a first note. Each complaint gets a reference like `PHZO-DC-2026-00042`.
 - **Work and resolve.** Open any complaint to change status, reassign, record how it was resolved, tick that the reply went out and add working notes. Every change is kept in the complaint's history with who made it, when, and the old and new values.
 - **Developer only: Dashboard, Staff accounts, Audit log.** Only accounts with the `developer` role see these tabs, and the server refuses these API calls for anyone else. The dashboard shows complaints per day (per week for longer periods), busiest day, resolution rate, share resolved by the next day, median time to resolve, and breakdowns by type, network, state, weekday, channel and staff.
 
@@ -24,7 +24,7 @@ PostgreSQL. `schema.sql` creates everything and is safe to run again; the app ru
 |---|---|
 | `staff` | People: staff number, name, unit, role (`staff` or `developer`), on or off, last entry. Email and password hash are only needed for developers |
 | `settings` | The office passcode, stored as a bcrypt hash, with the time it last changed |
-| `complaints` | One row per complaint: reference, received time, channel, NCC text message code, complainant name, email and phone (MSISDN), state, network, device make and model, IMEI 1 and 2, notice date, type, description, priority, status, assigned staff, resolution code and notes, reply sent, resolved time and by whom, created by, timestamps |
+| `complaints` | One row per complaint: reference, received time, channel, NCC code that sent the message, complainant name, email and phone (MSISDN), state, network, device make and model, IMEI 1 and 2, notice date, type, description, priority, status, assigned staff, resolution code and notes, reply sent, resolved time and by whom, created by, timestamps |
 | `audit_log` | Every sign-in, failed sign-in, sign-out, complaint change (as old and new values) and staff account change. Rows are only added, never edited |
 | `complaint_categories`, `resolution_codes`, `operators` | The drop-down lists, filled from `src/lookups.js` |
 
@@ -47,7 +47,6 @@ With name sign-in (the default), the first start makes the person named in `ADMI
 | `ADMIN_NAME` | first start | With name sign-in, the staff member made supervisor |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | first start | The supervisor account in passcode or open mode (password at least 8 characters). Without `ADMIN_PASSWORD` the developer signs in with `OFFICE_PASSCODE`, kept in step at each start |
 | `ADMIN_NAME` | no | Name shown for the developer account |
-| `INBOX_EMAIL` | no | The NCC mailbox complaints arrive at; filled in on new complaints |
 | `SEED_SAMPLE_DATA`, `DEMO_PASSWORD` | no | Set `SEED_SAMPLE_DATA=true` and a `DEMO_PASSWORD` once to load made-up staff and complaints for a demo (the demo password also becomes the office passcode). Leave it off for real use |
 | `ACCESS_MODE` | no | Leave it out (or `names`) for staff picking their name with no passcode and the developer signing in; `passcode` adds the shared office passcode; `open` turns off all sign-in |
 | `OFFICE_PASSCODE` | no | The shared staff passcode, at least 6 characters. When set it wins at every start, and the Staff accounts page shows it is set here |

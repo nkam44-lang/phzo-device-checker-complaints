@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS complaints (
   received_at       TIMESTAMPTZ NOT NULL,
   channel           TEXT NOT NULL DEFAULT 'email'
                     CHECK (channel IN ('email','sms','walk_in','phone','letter','social')),
-  inbox_email       TEXT,                                 -- NCC text message code (column name kept)
+  inbox_email       TEXT,                                 -- NCC code that sent the message (column name kept)
   sender_email      TEXT,                                 -- complainant's address
   complainant_name  TEXT NOT NULL,
   msisdn            TEXT NOT NULL,                        -- line that got the notice, 11 digits
