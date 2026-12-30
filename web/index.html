@@ -206,8 +206,8 @@ function validate(c, isNew) {
 
 /* ---------- demo backend: runs in this browser with made-up data ---------- */
 const Demo = (() => {
-  const KEY = 'phzo-dcc-demo-v2', SKEY = 'phzo-dcc-uid', OKEY = 'phzo-dcc-office', VKEY = 'phzo-dcc-via';
-  let db = null, uid = null, officeAt = null, via = null;
+  const KEY = 'phzo-dcc-demo-v2', SKEY = 'phzo-dcc-uid', AKEY = 'phzo-dcc-as', OKEY = 'phzo-dcc-office', VKEY = 'phzo-dcc-via';
+  let db = null, uid = null, officeAt = null, via = null, asStaff = false;
   const OFFICE = 'PHZO2026';
   const PW = 'Demo@2026';
   function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -295,13 +295,15 @@ const Demo = (() => {
     return { v: 1, staff, complaints, audit, seq: n, nextStaff: 6, office: { code: OFFICE, at: new Date(Date.now() - 864e5).toISOString() } };
   }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { } };
-  function load() { try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) { db = null; } if (!db || db.v !== 1) { db = seed(); save(); } if (!db.office) db.office = { code: OFFICE, at: new Date().toISOString() }; try { uid = +sessionStorage.getItem(SKEY) || null; officeAt = +sessionStorage.getItem(OKEY) || null; via = sessionStorage.getItem(VKEY) || null; } catch (e) { } }
+  function load() { try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) { db = null; } if (!db || db.v !== 1) { db = seed(); save(); } if (!db.office) db.office = { code: OFFICE, at: new Date().toISOString() }; try { uid = +sessionStorage.getItem(SKEY) || null; officeAt = +sessionStorage.getItem(OKEY) || null; via = sessionStorage.getItem(VKEY) || null; asStaff = sessionStorage.getItem(AKEY) === '1'; } catch (e) { } }
   const ss = (k, v) => { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch (e) { } };
   const officeOpen = () => !!(db.office && officeAt && +new Date(db.office.at) <= officeAt);
   const me = () => db.staff.find(s => s.id === uid && s.active) || null;
-  const need = role => { const m = me(); if (!m) throw new Error('Please pick your name again.'); if (role && !OPEN_UI && m.role !== role) throw new Error('Only the supervisor account can open this.'); return m; };
+  // A supervisor who picks their name on the Staff tab works with the staff screens only.
+  const roleOf = s => s.id === uid && asStaff ? 'staff' : s.role;
+  const need = role => { const m = me(); if (!m) throw new Error('Please pick your name again.'); if (role && !OPEN_UI && roleOf(m) !== role) throw new Error('Only the supervisor account can open this.'); return m; };
   const nameOf = id => (db.staff.find(s => s.id === +id) || {}).full_name || '';
-  const pub = s => ({ id: s.id, staff_no: s.staff_no, full_name: s.full_name, email: s.email || '', unit: s.unit, role: s.role, active: s.active, has_password: !!s.pw, created_at: s.created_at, last_login_at: s.last_login_at, via: s.id === uid ? via || 'password' : undefined });
+  const pub = s => ({ id: s.id, staff_no: s.staff_no, full_name: s.full_name, email: s.email || '', unit: s.unit, role: roleOf(s), active: s.active, has_password: !!s.pw, created_at: s.created_at, last_login_at: s.last_login_at, via: s.id === uid ? via || 'password' : undefined });
   const officeStaff = (role = 'staff') => db.staff.filter(s => s.active && s.role === role).map(s => ({ id: s.id, full_name: s.full_name })).sort((a, b) => a.full_name.localeCompare(b.full_name));
   const withNames = c => ({ ...c, assigned_name: nameOf(c.assigned_to), created_name: nameOf(c.created_by), resolved_name: nameOf(c.resolved_by) });
   const log = (action, complaint_id, changes, note, sid) => db.audit.push({ id: db.audit.length + 1, at: new Date().toISOString(), staff_id: sid ?? uid, action, complaint_id: complaint_id || null, changes: changes || null, note: note || null });
@@ -312,7 +314,7 @@ const Demo = (() => {
     restore(id) { uid = id || uid; try { sessionStorage.setItem(SKEY, uid || ''); } catch (e) { } },
     uid: () => uid,
     async me() { const m = me(); if (m && via === 'office' && !OPEN_UI && ((!NAMES_UI && !officeOpen()) || (!NAMES_UI && m.role !== 'staff'))) { uid = null; ss(SKEY); return null; } return m ? pub(m) : null; },
-    async officeStatus() { if (NAMES_UI) return { names: true, set: true, unlocked: true, staff: officeStaff(), supervisors: officeStaff('developer') }; if (OPEN_UI) return { open: true, set: true, unlocked: true, staff: db.staff.filter(s => s.active).map(s => ({ id: s.id, full_name: s.full_name })).sort((a, b) => a.full_name.localeCompare(b.full_name)) }; return { set: !!db.office, unlocked: officeOpen(), staff: officeOpen() ? officeStaff() : [] }; },
+    async officeStatus() { if (NAMES_UI) return { names: true, set: true, unlocked: true, staff: db.staff.filter(s => s.active).map(s => ({ id: s.id, full_name: s.full_name })).sort((a, b) => a.full_name.localeCompare(b.full_name)), supervisors: officeStaff('developer') }; if (OPEN_UI) return { open: true, set: true, unlocked: true, staff: db.staff.filter(s => s.active).map(s => ({ id: s.id, full_name: s.full_name })).sort((a, b) => a.full_name.localeCompare(b.full_name)) }; return { set: !!db.office, unlocked: officeOpen(), staff: officeOpen() ? officeStaff() : [] }; },
     async officeUnlock(code) {
       if (!db.office) throw new Error('The supervisor has not set the office passcode yet.');
       if (String(code) !== db.office.code) { log('office_failed', null, null, null, null); save(); throw new Error('That passcode is not right.'); }
@@ -321,18 +323,18 @@ const Demo = (() => {
     },
     async officeEnter(id, sup) {
       if (!OPEN_UI && !NAMES_UI && !officeOpen()) throw new Error('Enter the office passcode first.');
-      const s = db.staff.find(x => x.id === +id && x.active && (OPEN_UI || x.role === (NAMES_UI && sup ? 'developer' : 'staff'))); if (!s) throw new Error('Pick your name from the list.');
-      uid = s.id; via = 'office'; ss(SKEY, uid); ss(VKEY, via); s.last_login_at = new Date().toISOString(); log('office_enter'); save();
+      const s = db.staff.find(x => x.id === +id && x.active && (OPEN_UI || (NAMES_UI && !sup) || x.role === (NAMES_UI && sup ? 'developer' : 'staff'))); if (!s) throw new Error('Pick your name from the list.');
+      uid = s.id; via = 'office'; asStaff = NAMES_UI && !sup && s.role !== 'staff'; ss(SKEY, uid); ss(VKEY, via); ss(AKEY, asStaff ? '1' : null); s.last_login_at = new Date().toISOString(); log('office_enter'); save();
       return pub(s);
     },
     async setPasscode(code) { need('developer'); if (String(code).length < 6) throw new Error('The office passcode needs at least 6 characters.'); db.office = { code: String(code), at: new Date().toISOString() }; log('passcode_change'); save(); return { ok: true }; },
     async login(email, password) {
       const s = db.staff.find(x => (x.email || '').toLowerCase() === String(email).trim().toLowerCase());
       if (!s || !s.pw || s.pw !== password || !s.active) { log('sign_in_failed', null, null, String(email).slice(0, 80), s ? s.id : null); save(); throw new Error(s && !s.active ? 'This account has been switched off. Ask the supervisor to switch it on.' : 'The email or password is not right.'); }
-      uid = s.id; via = 'password'; ss(SKEY, uid); ss(VKEY, via); s.last_login_at = new Date().toISOString(); log('sign_in'); save();
+      uid = s.id; via = 'password'; asStaff = false; ss(SKEY, uid); ss(VKEY, via); ss(AKEY); s.last_login_at = new Date().toISOString(); log('sign_in'); save();
       return pub(s);
     },
-    async logout(sw) { const keep = sw && via === 'office' && officeOpen(); if (uid) { log('sign_out'); save(); } uid = null; via = null; ss(SKEY); ss(VKEY); if (!keep) { officeAt = null; ss(OKEY); } },
+    async logout(sw) { const keep = sw && via === 'office' && officeOpen(); if (uid) { log('sign_out'); save(); } uid = null; via = null; asStaff = false; ss(SKEY); ss(VKEY); ss(AKEY); if (!keep) { officeAt = null; ss(OKEY); } },
     async staffList() { const m = need(); return db.staff.map(s => m.role === 'developer' ? pub(s) : { id: s.id, full_name: s.full_name, active: s.active }); },
     async complaints(f = {}) {
       need();
@@ -778,7 +780,7 @@ async function staffView() {
     <div class="grid"><label for="oc_new">${office.set ? 'New office passcode' : 'Office passcode'}<input id="oc_new" type="password" autocomplete="new-password"><span class="hint">At least 6 characters. Share it with PHZO staff in person.</span></label></div>
     <div class="err" id="oc_err" role="alert"></div><button type="submit">${office.set ? 'Change passcode' : 'Set passcode'}</button></form>`}
   <h2 style="margin-top:8px">People</h2>
-  <p class="hint">${OPEN_UI ? 'Everyone on this list can pick their name and use the app.' : NAMES_UI ? 'Staff pick their name on the Staff tab and supervisors pick theirs on the Supervisor tab; there is no passcode.' : 'Staff get in with the office passcode and pick their name from this list. Supervisors sign in with email and password.'} Switch a person off when they leave; their past entries keep their name.</p>
+  <p class="hint">${OPEN_UI ? 'Everyone on this list can pick their name and use the app.' : NAMES_UI ? 'Everyone picks their name on the Staff tab; supervisors also pick theirs on the Supervisor tab to open these screens. There is no passcode.' : 'Staff get in with the office passcode and pick their name from this list. Supervisors sign in with email and password.'} Switch a person off when they leave; their past entries keep their name.</p>
   <table class="tbl stack" style="margin-top:10px"><thead><tr><th>Name</th><th>Email and entry</th><th>Role</th><th>Last sign-in</th><th>Account</th></tr></thead><tbody>
   ${list.map(s => `<tr><td><b>${esc(s.full_name)}</b><span class="sub">${esc([s.staff_no, s.unit].filter(Boolean).join(' · '))}</span></td><td>${esc(s.email || 'None')}${OPEN_UI ? '' : `<span class="sub">${NAMES_UI ? 'Picks their name' : s.role === 'developer' ? 'Email and password' : 'Office passcode'}</span>`}</td>
     <td><select aria-label="Role for ${esc(s.full_name)}" data-role="${esc(s.id)}" style="min-width:130px">${opts([['staff', 'Staff'], ['developer', 'Supervisor']], s.role)}</select></td>

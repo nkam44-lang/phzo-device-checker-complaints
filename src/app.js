@@ -131,6 +131,8 @@ async function auth(req, res, next) {
   const passcodeChanged = viaOffice && !OPEN && !NAMES && (!o.set || +o.at > (req.session.office_at || 0));
   if (!r || !r.active || stale || passcodeChanged || (viaOffice && !OPEN && !NAMES && r.role !== 'staff')) { req.session = null; return bad(res, 'Please sign in again.', 401); }
   delete r.sessions_reset_at;
+  // A supervisor who picked their name on the Staff tab works with the staff screens only.
+  if (req.session.as_staff) r.role = 'staff';
   req.user = r;
   next();
 }
@@ -181,7 +183,7 @@ api.post('/logout', async (req, res) => {
 /* ---------- shared office passcode ---------- */
 api.get('/office', async (req, res) => {
   if (OPEN) return res.json({ open: true, set: true, unlocked: true, staff: (await q('SELECT id, full_name FROM staff WHERE active ORDER BY full_name')).rows });
-  if (NAMES) return res.json({ names: true, set: true, unlocked: true, staff: (await q("SELECT id, full_name FROM staff WHERE active AND role='staff' ORDER BY full_name")).rows, supervisors: (await q("SELECT id, full_name FROM staff WHERE active AND role='developer' ORDER BY full_name")).rows });
+  if (NAMES) return res.json({ names: true, set: true, unlocked: true, staff: (await q("SELECT id, full_name FROM staff WHERE active ORDER BY full_name")).rows, supervisors: (await q("SELECT id, full_name FROM staff WHERE active AND role='developer' ORDER BY full_name")).rows });
   const o = await officeState();
   const unlocked = await officeOpen(req);
   const staff = unlocked ? (await q("SELECT id, full_name FROM staff WHERE active AND role='staff' ORDER BY full_name")).rows : [];
@@ -205,10 +207,12 @@ api.post('/office/unlock', async (req, res) => {
 });
 api.post('/office/enter', async (req, res) => {
   if (!(await officeOpen(req))) return bad(res, 'Enter the office passcode first.', 401);
-  const { rows } = await q(`SELECT * FROM staff WHERE id=$1 AND active ${OPEN ? '' : NAMES && req.body.supervisor === true ? "AND role='developer'" : "AND role='staff'"}`, [parseInt(req.body.staff_id, 10) || 0]);
+  const { rows } = await q(`SELECT * FROM staff WHERE id=$1 AND active ${OPEN ? '' : NAMES ? (req.body.supervisor === true ? "AND role='developer'" : '') : "AND role='staff'"}`, [parseInt(req.body.staff_id, 10) || 0]);
   const s = rows[0]; if (!s) return bad(res, 'Pick your name from the list.');
   const office_at = req.session.office_at || Date.now();
-  req.session = { uid: s.id, at: Date.now(), via: 'office', office_at };
+  const as_staff = NAMES && req.body.supervisor !== true && s.role !== 'staff';
+  if (as_staff) s.role = 'staff';
+  req.session = { uid: s.id, at: Date.now(), via: 'office', office_at, ...(as_staff ? { as_staff: true } : {}) };
   await q('UPDATE staff SET last_login_at=now() WHERE id=$1', [s.id]);
   await audit({ query: q }, s.id, 'office_enter');
   res.json({ user: { ...pubStaff(s), via: 'office', open: OPEN } });
