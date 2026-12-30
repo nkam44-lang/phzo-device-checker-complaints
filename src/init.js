@@ -57,6 +57,19 @@ async function init() {
     for (const name of require('./staff-list'))
       await c.query(`INSERT INTO staff (full_name, role) SELECT $1, 'staff' WHERE NOT EXISTS (SELECT 1 FROM staff WHERE lower(full_name)=lower($1))`, [name]);
 
+    // Name sign-in (the default): with no supervisor yet, ADMIN_NAME's row becomes the supervisor,
+    // who then opens the Supervisor tab by picking their name, with no password.
+    const namesMode = process.env.ACCESS_MODE !== 'open' && process.env.ACCESS_MODE !== 'passcode';
+    const supName = (process.env.ADMIN_NAME || '').trim();
+    if (namesMode && supName && !(await c.query("SELECT 1 FROM staff WHERE role='developer' AND active")).rows.length) {
+      const em = (process.env.ADMIN_EMAIL || '').trim().toLowerCase() || null;
+      const taken = em && (await c.query('SELECT 1 FROM staff WHERE lower(email)=$1', [em])).rows.length;
+      const row = (await c.query('SELECT id FROM staff WHERE lower(full_name)=lower($1) ORDER BY id LIMIT 1', [supName])).rows[0];
+      if (row) await c.query("UPDATE staff SET role='developer', active=TRUE, email=COALESCE(email,$2) WHERE id=$1", [row.id, taken ? null : em]);
+      else await c.query("INSERT INTO staff (full_name,email,unit,role) VALUES ($1,$2,'Supervisor','developer')", [supName, taken ? null : em]);
+      console.log('Supervisor set to', supName);
+    }
+
     if (process.env.SEED_SAMPLE_DATA === 'true') {
       const n = (await c.query('SELECT count(*)::int AS n FROM complaints')).rows[0].n;
       if (!n) await seedSample(c);

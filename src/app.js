@@ -129,7 +129,7 @@ async function auth(req, res, next) {
   const viaOffice = req.session.via === 'office';
   const o = viaOffice ? await officeState() : null;
   const passcodeChanged = viaOffice && !OPEN && !NAMES && (!o.set || +o.at > (req.session.office_at || 0));
-  if (!r || !r.active || stale || passcodeChanged || (viaOffice && !OPEN && r.role !== 'staff')) { req.session = null; return bad(res, 'Please sign in again.', 401); }
+  if (!r || !r.active || stale || passcodeChanged || (viaOffice && !OPEN && !NAMES && r.role !== 'staff')) { req.session = null; return bad(res, 'Please sign in again.', 401); }
   delete r.sessions_reset_at;
   req.user = r;
   next();
@@ -181,7 +181,7 @@ api.post('/logout', async (req, res) => {
 /* ---------- shared office passcode ---------- */
 api.get('/office', async (req, res) => {
   if (OPEN) return res.json({ open: true, set: true, unlocked: true, staff: (await q('SELECT id, full_name FROM staff WHERE active ORDER BY full_name')).rows });
-  if (NAMES) return res.json({ names: true, set: true, unlocked: true, staff: (await q("SELECT id, full_name FROM staff WHERE active AND role='staff' ORDER BY full_name")).rows });
+  if (NAMES) return res.json({ names: true, set: true, unlocked: true, staff: (await q("SELECT id, full_name FROM staff WHERE active AND role='staff' ORDER BY full_name")).rows, supervisors: (await q("SELECT id, full_name FROM staff WHERE active AND role='developer' ORDER BY full_name")).rows });
   const o = await officeState();
   const unlocked = await officeOpen(req);
   const staff = unlocked ? (await q("SELECT id, full_name FROM staff WHERE active AND role='staff' ORDER BY full_name")).rows : [];
@@ -205,7 +205,7 @@ api.post('/office/unlock', async (req, res) => {
 });
 api.post('/office/enter', async (req, res) => {
   if (!(await officeOpen(req))) return bad(res, 'Enter the office passcode first.', 401);
-  const { rows } = await q(`SELECT * FROM staff WHERE id=$1 AND active ${OPEN ? '' : "AND role='staff'"}`, [parseInt(req.body.staff_id, 10) || 0]);
+  const { rows } = await q(`SELECT * FROM staff WHERE id=$1 AND active ${OPEN ? '' : NAMES && req.body.supervisor === true ? "AND role='developer'" : "AND role='staff'"}`, [parseInt(req.body.staff_id, 10) || 0]);
   const s = rows[0]; if (!s) return bad(res, 'Pick your name from the list.');
   const office_at = req.session.office_at || Date.now();
   req.session = { uid: s.id, at: Date.now(), via: 'office', office_at };
@@ -233,7 +233,7 @@ api.post('/staff', auth, developer, async (req, res) => {
   if (!s.full_name) return bad(res, 'Enter the name.');
   if (s.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s.email)) return bad(res, 'That email looks incomplete.');
   const pw = String(b.password || '');
-  if (s.role === 'developer' && (!s.email || pw.length < 8)) return bad(res, 'A supervisor needs an email and a password of at least 8 characters.');
+  if (s.role === 'developer' && !NAMES && (!s.email || pw.length < 8)) return bad(res, 'A supervisor needs an email and a password of at least 8 characters.');
   if (pw && pw.length < 8) return bad(res, 'The password needs at least 8 characters.');
   try {
     const { rows } = await q('INSERT INTO staff (staff_no,full_name,email,unit,role,password_hash) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *', [s.staff_no || null, s.full_name, s.email || null, s.unit, s.role, pw ? await bcrypt.hash(pw, 10) : null]);
@@ -248,7 +248,7 @@ api.patch('/staff/:id', auth, developer, async (req, res) => {
   if (s.id === req.user.id && (b.active === false || (b.role && b.role !== 'developer'))) return bad(res, 'You cannot switch off or demote your own supervisor account.');
   const ch = {}, sets = [], vals = [];
   if (typeof b.active === 'boolean' && b.active !== s.active) { ch.active = [s.active, b.active]; vals.push(b.active); sets.push(`active=$${vals.length}`); }
-  if (b.role === 'developer' && s.role !== 'developer' && (!s.email || !(s.password_hash || b.password))) return bad(res, 'Give this person an email and a password before making them a supervisor.');
+  if (b.role === 'developer' && s.role !== 'developer' && !NAMES && (!s.email || !(s.password_hash || b.password))) return bad(res, 'Give this person an email and a password before making them a supervisor.');
   if (b.role && ['staff', 'developer'].includes(b.role) && b.role !== s.role) { ch.role = [s.role, b.role]; vals.push(b.role); sets.push(`role=$${vals.length}`); }
   if (b.password) { if (String(b.password).length < 8) return bad(res, 'The new password needs at least 8 characters.'); vals.push(await bcrypt.hash(String(b.password), 10)); vals.push(new Date()); sets.push(`password_hash=$${vals.length - 1}`, `sessions_reset_at=$${vals.length}`); ch.password = ['', 'reset']; }
   if (!sets.length) return res.json(pubStaff(s));

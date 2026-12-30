@@ -300,7 +300,7 @@ const Demo = (() => {
   const need = role => { const m = me(); if (!m) throw new Error('Please pick your name again.'); if (role && !OPEN_UI && m.role !== role) throw new Error('Only the supervisor account can open this.'); return m; };
   const nameOf = id => (db.staff.find(s => s.id === +id) || {}).full_name || '';
   const pub = s => ({ id: s.id, staff_no: s.staff_no, full_name: s.full_name, email: s.email || '', unit: s.unit, role: s.role, active: s.active, has_password: !!s.pw, created_at: s.created_at, last_login_at: s.last_login_at, via: s.id === uid ? via || 'password' : undefined });
-  const officeStaff = () => db.staff.filter(s => s.active && s.role === 'staff').map(s => ({ id: s.id, full_name: s.full_name })).sort((a, b) => a.full_name.localeCompare(b.full_name));
+  const officeStaff = (role = 'staff') => db.staff.filter(s => s.active && s.role === role).map(s => ({ id: s.id, full_name: s.full_name })).sort((a, b) => a.full_name.localeCompare(b.full_name));
   const withNames = c => ({ ...c, assigned_name: nameOf(c.assigned_to), created_name: nameOf(c.created_by), resolved_name: nameOf(c.resolved_by) });
   const log = (action, complaint_id, changes, note, sid) => db.audit.push({ id: db.audit.length + 1, at: new Date().toISOString(), staff_id: sid ?? uid, action, complaint_id: complaint_id || null, changes: changes || null, note: note || null });
   const FIELDS = ['received_at', 'channel', 'inbox_email', 'sender_email', 'complainant_name', 'msisdn', 'alt_phone', 'state', 'operator', 'device_make', 'device_model', 'imei1', 'imei2', 'notice_date', 'category', 'description', 'priority', 'status', 'assigned_to', 'resolution_code', 'resolution_notes', 'reply_sent'];
@@ -309,17 +309,17 @@ const Demo = (() => {
     reset() { db = seed(); save(); },
     restore(id) { uid = id || uid; try { sessionStorage.setItem(SKEY, uid || ''); } catch (e) { } },
     uid: () => uid,
-    async me() { const m = me(); if (m && via === 'office' && !OPEN_UI && ((!NAMES_UI && !officeOpen()) || m.role !== 'staff')) { uid = null; ss(SKEY); return null; } return m ? pub(m) : null; },
-    async officeStatus() { if (NAMES_UI) return { names: true, set: true, unlocked: true, staff: officeStaff() }; if (OPEN_UI) return { open: true, set: true, unlocked: true, staff: db.staff.filter(s => s.active).map(s => ({ id: s.id, full_name: s.full_name })).sort((a, b) => a.full_name.localeCompare(b.full_name)) }; return { set: !!db.office, unlocked: officeOpen(), staff: officeOpen() ? officeStaff() : [] }; },
+    async me() { const m = me(); if (m && via === 'office' && !OPEN_UI && ((!NAMES_UI && !officeOpen()) || (!NAMES_UI && m.role !== 'staff'))) { uid = null; ss(SKEY); return null; } return m ? pub(m) : null; },
+    async officeStatus() { if (NAMES_UI) return { names: true, set: true, unlocked: true, staff: officeStaff(), supervisors: officeStaff('developer') }; if (OPEN_UI) return { open: true, set: true, unlocked: true, staff: db.staff.filter(s => s.active).map(s => ({ id: s.id, full_name: s.full_name })).sort((a, b) => a.full_name.localeCompare(b.full_name)) }; return { set: !!db.office, unlocked: officeOpen(), staff: officeOpen() ? officeStaff() : [] }; },
     async officeUnlock(code) {
       if (!db.office) throw new Error('The supervisor has not set the office passcode yet.');
       if (String(code) !== db.office.code) { log('office_failed', null, null, null, null); save(); throw new Error('That passcode is not right.'); }
       officeAt = Date.now(); ss(OKEY, officeAt); log('office_unlock', null, null, null, null); save();
       return { ok: true, staff: officeStaff() };
     },
-    async officeEnter(id) {
+    async officeEnter(id, sup) {
       if (!OPEN_UI && !NAMES_UI && !officeOpen()) throw new Error('Enter the office passcode first.');
-      const s = db.staff.find(x => x.id === +id && x.active && (OPEN_UI || x.role === 'staff')); if (!s) throw new Error('Pick your name from the list.');
+      const s = db.staff.find(x => x.id === +id && x.active && (OPEN_UI || x.role === (NAMES_UI && sup ? 'developer' : 'staff'))); if (!s) throw new Error('Pick your name from the list.');
       uid = s.id; via = 'office'; ss(SKEY, uid); ss(VKEY, via); s.last_login_at = new Date().toISOString(); log('office_enter'); save();
       return pub(s);
     },
@@ -427,7 +427,7 @@ const Server = (() => {
     logout: sw => req('POST', '/logout', { switch: !!sw }).catch(() => { }),
     officeStatus: () => req('GET', '/office').catch(e => ({ set: true, unlocked: false, staff: [], error: e.message })),
     officeUnlock: code => req('POST', '/office/unlock', { passcode: code }),
-    officeEnter: id => req('POST', '/office/enter', { staff_id: id }).then(j => j.user),
+    officeEnter: (id, sup) => req('POST', '/office/enter', { staff_id: id, supervisor: !!sup }).then(j => j.user),
     setPasscode: code => req('PUT', '/office/passcode', { passcode: code }),
     staffList: () => req('GET', '/staff'),
     complaints: f => req('GET', '/complaints' + qs(f)),
@@ -455,7 +455,16 @@ function toast(t) { const d = document.createElement('div'); d.className = 'toas
 function signInView() {
   const k = todayKey(), o = state.office || { set: true, unlocked: false, staff: [] };
   let panel;
-  if (state.entry === 'dev') {
+  if (state.entry === 'dev' && NAMES_UI) {
+    const sv = o.supervisors || [];
+    panel = sv.length ? `<form id="pick" data-sup="1" novalidate>
+      <h2>Supervisor</h2>
+      <label for="op_who">Your name<select id="op_who" name="staff_id">${opts(sv.map(x => [x.id, x.full_name]), sv.length === 1 ? sv[0].id : '', 'Pick your name')}</select></label>
+      <div class="hint">For the supervisor only. This opens the dashboard, staff accounts and audit log.</div>
+      <div class="err" id="pk_err" role="alert"></div>
+      <button type="submit" id="pk_go">Open</button>
+    </form>` : `<div class="sec"><h2>Supervisor</h2><p>No supervisor has been set up yet.</p></div>`;
+  } else if (state.entry === 'dev') {
     panel = `<form id="login" autocomplete="on" novalidate>
       <h2>Supervisor</h2>
       <label for="li_email">Email<input id="li_email" name="email" type="email" autocomplete="username" required></label>
@@ -767,9 +776,9 @@ async function staffView() {
     <div class="grid"><label for="oc_new">${office.set ? 'New office passcode' : 'Office passcode'}<input id="oc_new" type="password" autocomplete="new-password"><span class="hint">At least 6 characters. Share it with PHZO staff in person.</span></label></div>
     <div class="err" id="oc_err" role="alert"></div><button type="submit">${office.set ? 'Change passcode' : 'Set passcode'}</button></form>`}
   <h2 style="margin-top:8px">People</h2>
-  <p class="hint">${OPEN_UI ? 'Everyone on this list can pick their name and use the app.' : NAMES_UI ? 'Staff pick their name from this list to get in; there is no passcode. Supervisors sign in with email and password.' : 'Staff get in with the office passcode and pick their name from this list. Supervisors sign in with email and password.'} Switch a person off when they leave; their past entries keep their name.</p>
+  <p class="hint">${OPEN_UI ? 'Everyone on this list can pick their name and use the app.' : NAMES_UI ? 'Staff pick their name on the Staff tab and supervisors pick theirs on the Supervisor tab; there is no passcode.' : 'Staff get in with the office passcode and pick their name from this list. Supervisors sign in with email and password.'} Switch a person off when they leave; their past entries keep their name.</p>
   <table class="tbl stack" style="margin-top:10px"><thead><tr><th>Name</th><th>Email and entry</th><th>Role</th><th>Last sign-in</th><th>Account</th></tr></thead><tbody>
-  ${list.map(s => `<tr><td><b>${esc(s.full_name)}</b><span class="sub">${esc([s.staff_no, s.unit].filter(Boolean).join(' · '))}</span></td><td>${esc(s.email || 'None')}${OPEN_UI ? '' : `<span class="sub">${s.role === 'developer' ? 'Email and password' : NAMES_UI ? 'Picks their name' : 'Office passcode'}</span>`}</td>
+  ${list.map(s => `<tr><td><b>${esc(s.full_name)}</b><span class="sub">${esc([s.staff_no, s.unit].filter(Boolean).join(' · '))}</span></td><td>${esc(s.email || 'None')}${OPEN_UI ? '' : `<span class="sub">${NAMES_UI ? 'Picks their name' : s.role === 'developer' ? 'Email and password' : 'Office passcode'}</span>`}</td>
     <td><select aria-label="Role for ${esc(s.full_name)}" data-role="${esc(s.id)}" style="min-width:130px">${opts([['staff', 'Staff'], ['developer', 'Supervisor']], s.role)}</select></td>
     <td>${esc(s.last_login_at ? fmtDT(s.last_login_at) : 'Never')}</td>
     <td style="white-space:nowrap"><button type="button" class="small ${s.active ? 'ghost' : ''}" data-toggle="${esc(s.id)}" data-on="${s.active}">${s.active ? 'Switch off' : 'Switch on'}</button> ${s.role === 'developer' ? `<button type="button" class="small ghost" data-pw="${esc(s.id)}">New password</button>` : ''}</td></tr>`).join('')}
@@ -782,7 +791,7 @@ async function staffView() {
       <label for="s_email">Email<input id="s_email" name="email" type="email"><span class="hint">Needed for supervisors only</span></label>
       <label for="s_unit">Unit<input id="s_unit" name="unit" placeholder="Consumer Affairs"></label>
       <label for="s_role">Role<select id="s_role" name="role">${opts([['staff', 'Staff'], ['developer', 'Supervisor']], 'staff')}</select></label>
-      <label for="s_pw">Password<input id="s_pw" name="password" type="password" autocomplete="new-password"><span class="hint">${OPEN_UI ? "Not used while the app has no sign-in." : (NAMES_UI ? "Supervisors only, at least 8 characters. Staff just pick their name." : "Supervisors only, at least 8 characters. Staff use the office passcode.")}</span></label>
+      <label for="s_pw">Password<input id="s_pw" name="password" type="password" autocomplete="new-password"><span class="hint">${OPEN_UI ? "Not used while the app has no sign-in." : (NAMES_UI ? "Not needed: everyone picks their name." : "Supervisors only, at least 8 characters. Staff use the office passcode.")}</span></label>
     </div>
     <div class="err" id="s_err" role="alert"></div><button type="submit">Add staff member</button></form>`;
 }
@@ -824,14 +833,14 @@ function bindSignIn() {
   if (u) { u.elements.passcode.focus(); u.onsubmit = e => { e.preventDefault(); busy('op_go', 'op_err', async () => { const r = await API.officeUnlock(u.elements.passcode.value); state.office = { set: true, unlocked: true, staff: r.staff }; await render(); }); }; }
   const p = document.getElementById('pick');
   if (p) {
-    p.onsubmit = e => { e.preventDefault(); busy('pk_go', 'pk_err', async () => { if (!p.elements.staff_id.value) throw new Error('Pick your name first.'); state.me = await API.officeEnter(p.elements.staff_id.value); state.view = 'today'; await render(); }); };
+    p.onsubmit = e => { e.preventDefault(); busy('pk_go', 'pk_err', async () => { if (!p.elements.staff_id.value) throw new Error('Pick your name first.'); state.me = await API.officeEnter(p.elements.staff_id.value, p.dataset.sup === '1'); state.view = state.me.role === 'developer' ? 'dash' : 'today'; await render(); }); };
     const ln = document.getElementById('lockNow');
     if (ln) ln.onclick = async () => { await API.logout(false); state.office = null; render(); };
   }
 }
 function bindShell() {
   document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { state.view = b.dataset.view; closeDetail(); render(); });
-  document.getElementById('signout').onclick = async () => { await API.logout(false); state.me = null; state.office = null; closeDetail(); render(); };
+  document.getElementById('signout').onclick = async () => { await API.logout(false); state.me = null; state.office = null; state.entry = 'office'; closeDetail(); render(); };
   const sw = document.getElementById('switchUser');
   if (sw) sw.onclick = async () => { await API.logout(true); state.me = null; state.office = null; state.draft = null; closeDetail(); render(); };
   const rd = document.getElementById('resetDemo');
