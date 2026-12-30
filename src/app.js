@@ -143,7 +143,7 @@ const officeOpen = async req => {
   const o = await officeState();
   return o.set && req.session && req.session.office_at && +o.at <= req.session.office_at && Date.now() - req.session.office_at < 12 * 3600 * 1000;
 };
-const developer = (req, res, next) => OPEN || req.user.role === 'developer' ? next() : bad(res, 'Only the developer account can open this.', 403);
+const developer = (req, res, next) => OPEN || req.user.role === 'developer' ? next() : bad(res, 'Only the supervisor account can open this.', 403);
 const pubStaff = s => ({ id: s.id, staff_no: s.staff_no || '', full_name: s.full_name, email: s.email || '', unit: s.unit || '', role: s.role, active: s.active, has_password: !!s.password_hash, created_at: s.created_at, last_login_at: s.last_login_at });
 
 const api = express.Router();
@@ -158,7 +158,7 @@ api.post('/login', async (req, res) => {
   if (!ok || !s.active) {
     tries.get(key).push(Date.now());
     await audit({ query: q }, s ? s.id : null, 'sign_in_failed', null, null, email.slice(0, 80));
-    return bad(res, s && ok && !s.active ? 'This account has been switched off. Ask the developer to switch it on.' : 'The email or password is not right.', 401);
+    return bad(res, s && ok && !s.active ? 'This account has been switched off. Ask the supervisor to switch it on.' : 'The email or password is not right.', 401);
   }
   tries.delete(key);
   req.session = { uid: s.id, at: Date.now() };
@@ -191,7 +191,7 @@ api.post('/office/unlock', async (req, res) => {
   const key = 'office|' + req.ip;
   if (limited(key)) return bad(res, 'Too many tries. Wait 15 minutes and try again.', 429);
   const o = await officeState();
-  if (!o.set) return bad(res, 'The developer has not set the office passcode yet.', 409);
+  if (!o.set) return bad(res, 'The supervisor has not set the office passcode yet.', 409);
   if (!(await bcrypt.compare(String(req.body.passcode || ''), o.hash))) {
     tries.get(key).push(Date.now());
     await audit({ query: q }, null, 'office_failed');
@@ -233,7 +233,7 @@ api.post('/staff', auth, developer, async (req, res) => {
   if (!s.full_name) return bad(res, 'Enter the name.');
   if (s.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s.email)) return bad(res, 'That email looks incomplete.');
   const pw = String(b.password || '');
-  if (s.role === 'developer' && (!s.email || pw.length < 8)) return bad(res, 'A developer needs an email and a password of at least 8 characters.');
+  if (s.role === 'developer' && (!s.email || pw.length < 8)) return bad(res, 'A supervisor needs an email and a password of at least 8 characters.');
   if (pw && pw.length < 8) return bad(res, 'The password needs at least 8 characters.');
   try {
     const { rows } = await q('INSERT INTO staff (staff_no,full_name,email,unit,role,password_hash) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *', [s.staff_no || null, s.full_name, s.email || null, s.unit, s.role, pw ? await bcrypt.hash(pw, 10) : null]);
@@ -245,10 +245,10 @@ api.patch('/staff/:id', auth, developer, async (req, res) => {
   const id = parseInt(req.params.id, 10), b = req.body;
   const { rows } = await q('SELECT * FROM staff WHERE id=$1', [id]);
   const s = rows[0]; if (!s) return bad(res, 'Staff account not found.', 404);
-  if (s.id === req.user.id && (b.active === false || (b.role && b.role !== 'developer'))) return bad(res, 'You cannot switch off or demote your own developer account.');
+  if (s.id === req.user.id && (b.active === false || (b.role && b.role !== 'developer'))) return bad(res, 'You cannot switch off or demote your own supervisor account.');
   const ch = {}, sets = [], vals = [];
   if (typeof b.active === 'boolean' && b.active !== s.active) { ch.active = [s.active, b.active]; vals.push(b.active); sets.push(`active=$${vals.length}`); }
-  if (b.role === 'developer' && s.role !== 'developer' && (!s.email || !(s.password_hash || b.password))) return bad(res, 'Give this person an email and a password before making them a developer.');
+  if (b.role === 'developer' && s.role !== 'developer' && (!s.email || !(s.password_hash || b.password))) return bad(res, 'Give this person an email and a password before making them a supervisor.');
   if (b.role && ['staff', 'developer'].includes(b.role) && b.role !== s.role) { ch.role = [s.role, b.role]; vals.push(b.role); sets.push(`role=$${vals.length}`); }
   if (b.password) { if (String(b.password).length < 8) return bad(res, 'The new password needs at least 8 characters.'); vals.push(await bcrypt.hash(String(b.password), 10)); vals.push(new Date()); sets.push(`password_hash=$${vals.length - 1}`, `sessions_reset_at=$${vals.length}`); ch.password = ['', 'reset']; }
   if (!sets.length) return res.json(pubStaff(s));

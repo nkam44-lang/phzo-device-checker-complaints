@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PHZO device checker complaints</title>
-<meta name="claude:search" content="A staff app for logging and resolving subscriber complaints about device registration and verification notices. Staff pick their name, record each complaint received by email, assign it, and mark it resolved, with a daily worklist of overdue and new items. A developer-only dashboard shows how often complaints arrive by day, type, network and state. Looks like a stark black and white timetable with red highlights; a help desk or ticket tracker.">
+<meta name="claude:search" content="A staff app for logging and resolving subscriber complaints about device registration and verification notices. Staff pick their name, record each complaint received by email, assign it, and mark it resolved, with a daily worklist of overdue and new items. A supervisor-only dashboard shows how often complaints arrive by day, type, network and state. Looks like a stark black and white timetable with red highlights; a help desk or ticket tracker.">
 <!--APP_CONFIG-->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -204,7 +204,7 @@ function validate(c, isNew) {
 
 /* ---------- demo backend: runs in this browser with made-up data ---------- */
 const Demo = (() => {
-  const KEY = 'phzo-dcc-demo-v1', SKEY = 'phzo-dcc-uid', OKEY = 'phzo-dcc-office', VKEY = 'phzo-dcc-via';
+  const KEY = 'phzo-dcc-demo-v2', SKEY = 'phzo-dcc-uid', OKEY = 'phzo-dcc-office', VKEY = 'phzo-dcc-via';
   let db = null, uid = null, officeAt = null, via = null;
   const OFFICE = 'PHZO2026';
   const PW = 'Demo@2026';
@@ -212,7 +212,7 @@ const Demo = (() => {
   function seed() {
     const r = rng(20261229), pick = a => a[Math.floor(r() * a.length)];
     const staff = [
-      { id: 1, staff_no: 'DEV-001', full_name: 'App Developer', email: 'developer@phzo.example', unit: 'Developer', role: 'developer', active: true },
+      { id: 1, staff_no: 'DEV-001', full_name: 'App Supervisor', email: 'supervisor@phzo.example', unit: 'Supervisor', role: 'developer', active: true },
       { id: 2, staff_no: 'PH-0412', full_name: 'Amaka Obi', email: 'amaka.obi@phzo.example', unit: 'Consumer Affairs', role: 'staff', active: true },
       { id: 3, staff_no: 'PH-0388', full_name: 'Tonye Harry', email: 'tonye.harry@phzo.example', unit: 'Technical Services', role: 'staff', active: true },
       { id: 4, staff_no: 'PH-0451', full_name: 'Emem Udoh', email: 'emem.udoh@phzo.example', unit: 'Consumer Affairs', role: 'staff', active: true },
@@ -297,7 +297,7 @@ const Demo = (() => {
   const ss = (k, v) => { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v); } catch (e) { } };
   const officeOpen = () => !!(db.office && officeAt && +new Date(db.office.at) <= officeAt);
   const me = () => db.staff.find(s => s.id === uid && s.active) || null;
-  const need = role => { const m = me(); if (!m) throw new Error('Please pick your name again.'); if (role && !OPEN_UI && m.role !== role) throw new Error('Only the developer account can open this.'); return m; };
+  const need = role => { const m = me(); if (!m) throw new Error('Please pick your name again.'); if (role && !OPEN_UI && m.role !== role) throw new Error('Only the supervisor account can open this.'); return m; };
   const nameOf = id => (db.staff.find(s => s.id === +id) || {}).full_name || '';
   const pub = s => ({ id: s.id, staff_no: s.staff_no, full_name: s.full_name, email: s.email || '', unit: s.unit, role: s.role, active: s.active, has_password: !!s.pw, created_at: s.created_at, last_login_at: s.last_login_at, via: s.id === uid ? via || 'password' : undefined });
   const officeStaff = () => db.staff.filter(s => s.active && s.role === 'staff').map(s => ({ id: s.id, full_name: s.full_name })).sort((a, b) => a.full_name.localeCompare(b.full_name));
@@ -312,7 +312,7 @@ const Demo = (() => {
     async me() { const m = me(); if (m && via === 'office' && !OPEN_UI && ((!NAMES_UI && !officeOpen()) || m.role !== 'staff')) { uid = null; ss(SKEY); return null; } return m ? pub(m) : null; },
     async officeStatus() { if (NAMES_UI) return { names: true, set: true, unlocked: true, staff: officeStaff() }; if (OPEN_UI) return { open: true, set: true, unlocked: true, staff: db.staff.filter(s => s.active).map(s => ({ id: s.id, full_name: s.full_name })).sort((a, b) => a.full_name.localeCompare(b.full_name)) }; return { set: !!db.office, unlocked: officeOpen(), staff: officeOpen() ? officeStaff() : [] }; },
     async officeUnlock(code) {
-      if (!db.office) throw new Error('The developer has not set the office passcode yet.');
+      if (!db.office) throw new Error('The supervisor has not set the office passcode yet.');
       if (String(code) !== db.office.code) { log('office_failed', null, null, null, null); save(); throw new Error('That passcode is not right.'); }
       officeAt = Date.now(); ss(OKEY, officeAt); log('office_unlock', null, null, null, null); save();
       return { ok: true, staff: officeStaff() };
@@ -326,7 +326,7 @@ const Demo = (() => {
     async setPasscode(code) { need('developer'); if (String(code).length < 6) throw new Error('The office passcode needs at least 6 characters.'); db.office = { code: String(code), at: new Date().toISOString() }; log('passcode_change'); save(); return { ok: true }; },
     async login(email, password) {
       const s = db.staff.find(x => (x.email || '').toLowerCase() === String(email).trim().toLowerCase());
-      if (!s || !s.pw || s.pw !== password || !s.active) { log('sign_in_failed', null, null, String(email).slice(0, 80), s ? s.id : null); save(); throw new Error(s && !s.active ? 'This account has been switched off. Ask the developer to switch it on.' : 'The email or password is not right.'); }
+      if (!s || !s.pw || s.pw !== password || !s.active) { log('sign_in_failed', null, null, String(email).slice(0, 80), s ? s.id : null); save(); throw new Error(s && !s.active ? 'This account has been switched off. Ask the supervisor to switch it on.' : 'The email or password is not right.'); }
       uid = s.id; via = 'password'; ss(SKEY, uid); ss(VKEY, via); s.last_login_at = new Date().toISOString(); log('sign_in'); save();
       return pub(s);
     },
@@ -390,7 +390,7 @@ const Demo = (() => {
       need('developer');
       s.email = (s.email || '').trim(); s.password = s.password || '';
       if (!s.full_name) throw new Error('Enter the name.');
-      if (s.role === 'developer' && (!s.email || s.password.length < 8)) throw new Error('A developer needs an email and a password of at least 8 characters.');
+      if (s.role === 'developer' && (!s.email || s.password.length < 8)) throw new Error('A supervisor needs an email and a password of at least 8 characters.');
       if (s.password && s.password.length < 8) throw new Error('The password needs at least 8 characters.');
       if (s.email && db.staff.some(x => (x.email || '').toLowerCase() === s.email.toLowerCase())) throw new Error('Someone already uses that email.');
       const n = { id: db.nextStaff++, staff_no: s.staff_no, full_name: s.full_name, email: s.email, unit: s.unit || '', role: s.role === 'developer' ? 'developer' : 'staff', active: true, pw: s.password || null, created_at: new Date().toISOString(), last_login_at: null };
@@ -399,10 +399,10 @@ const Demo = (() => {
     async editStaff(id, p) {
       const m = need('developer');
       const s = db.staff.find(x => x.id === +id); if (!s) throw new Error('Staff account not found.');
-      if (s.id === m.id && (p.active === false || (p.role && p.role !== 'developer'))) throw new Error('You cannot switch off or demote your own developer account.');
+      if (s.id === m.id && (p.active === false || (p.role && p.role !== 'developer'))) throw new Error('You cannot switch off or demote your own supervisor account.');
       const ch = {};
       if ('active' in p && p.active !== s.active) { ch.active = [s.active, p.active]; s.active = p.active; }
-      if (p.role === 'developer' && s.role !== 'developer' && (!s.email || !(s.pw || p.password))) throw new Error('Give this person an email and a password before making them a developer.');
+      if (p.role === 'developer' && s.role !== 'developer' && (!s.email || !(s.pw || p.password))) throw new Error('Give this person an email and a password before making them a supervisor.');
       if (p.role && p.role !== s.role) { ch.role = [s.role, p.role]; s.role = p.role; }
       if (p.password) { if (p.password.length < 8) throw new Error('The new password needs at least 8 characters.'); s.pw = p.password; ch.password = ['', 'reset']; }
       log('staff_update', null, ch, s.full_name); save(); return pub(s);
@@ -457,15 +457,15 @@ function signInView() {
   let panel;
   if (state.entry === 'dev') {
     panel = `<form id="login" autocomplete="on" novalidate>
-      <h2>Developer</h2>
+      <h2>Supervisor</h2>
       <label for="li_email">Email<input id="li_email" name="email" type="email" autocomplete="username" required></label>
       <label for="li_pw">Password<input id="li_pw" name="password" type="password" autocomplete="current-password" required></label>
       <div class="err" id="li_err" role="alert"></div>
-      <div class="hint">For the developer only. This opens the dashboard, staff accounts and audit log.</div>
+      <div class="hint">For the supervisor only. This opens the dashboard, staff accounts and audit log.</div>
       <button type="submit" id="li_go">Sign in</button>
-    </form>${DEMO ? `<p class="hint">Demo developer: developer@phzo.example with the password Demo@2026.</p>` : ''}`;
+    </form>${DEMO ? `<p class="hint">Demo supervisor: supervisor@phzo.example with the password Demo@2026.</p>` : ''}`;
   } else if (!o.set) {
-    panel = `<div class="sec"><h2>Office entry</h2><p>The office passcode has not been set yet. The developer sets it under Staff accounts after signing in.</p>${o.error ? `<p class="err">${esc(o.error)}</p>` : ''}</div>`;
+    panel = `<div class="sec"><h2>Office entry</h2><p>The office passcode has not been set yet. The supervisor sets it under Staff accounts after signing in.</p>${o.error ? `<p class="err">${esc(o.error)}</p>` : ''}</div>`;
   } else if (!o.unlocked) {
     panel = `<form id="unlock" novalidate>
       <h2>Staff entry</h2>
@@ -478,7 +478,7 @@ function signInView() {
     panel = `<form id="pick" novalidate>
       <h2>Who is logging?</h2>
       <label for="op_who">Your name<select id="op_who" name="staff_id">${opts(o.staff.map(x => [x.id, x.full_name]), '', 'Pick your name')}</select></label>
-      <div class="hint">Your name goes on every complaint you log or change. If it is missing, ${OPEN_UI ? 'add it under Staff accounts' : 'ask the developer to add you'}.</div>
+      <div class="hint">Your name goes on every complaint you log or change. If it is missing, ${OPEN_UI ? 'add it under Staff accounts' : 'ask the supervisor to add you'}.</div>
       <div class="err" id="pk_err" role="alert"></div>
       <button type="submit" id="pk_go">Start</button>
     </form>`;
@@ -486,13 +486,13 @@ function signInView() {
     panel = `<form id="pick" novalidate>
       <h2>Who is logging?</h2>
       <label for="op_who">Your name<select id="op_who" name="staff_id">${opts(o.staff.map(x => [x.id, x.full_name]), '', 'Pick your name')}</select></label>
-      <div class="hint">Your name goes on every complaint you log or change. If it is missing, ask the developer to add you.</div>
+      <div class="hint">Your name goes on every complaint you log or change. If it is missing, ask the supervisor to add you.</div>
       <div class="err" id="pk_err" role="alert"></div>
       <button type="submit" id="pk_go">Start</button>
       <button type="button" class="ghost" id="lockNow">Lock this computer</button>
     </form>`;
   }
-  const tabs = OPEN_UI ? '' : `<div class="seg entry-tabs" role="tablist" aria-label="Who is entering">${[['office', 'Staff'], ['dev', 'Developer']].map(([v, t]) => `<button type="button" role="tab" data-entry="${v}" aria-selected="${state.entry === v}" aria-pressed="${state.entry === v}">${t}</button>`).join('')}</div>`;
+  const tabs = OPEN_UI ? '' : `<div class="seg entry-tabs" role="tablist" aria-label="Who is entering">${[['office', 'Staff'], ['dev', 'Supervisor']].map(([v, t]) => `<button type="button" role="tab" data-entry="${v}" aria-selected="${state.entry === v}" aria-pressed="${state.entry === v}">${t}</button>`).join('')}</div>`;
   return `<main class="band"><div class="wrap signin">
     <div><p class="hint" style="font-size:15px">NCC Port Harcourt Zonal Office</p>
       <div class="big">Device checker complaints<span>.</span></div>
@@ -510,7 +510,7 @@ function shell(inner) {
   <header class="top band"><div class="wrap">
     <div class="brand">Device checker complaints<small>NCC PHZO</small></div>
     <nav aria-label="Main">${items.map(([v, t]) => `<button type="button" data-view="${v}" class="${DEVNAV.some(d => d[0] === v) ? 'dev' : ''}"${state.view === v ? ' aria-current="page"' : ''}>${esc(t)}</button>`).join('')}<button type="button" class="out" id="signout">Log out</button></nav>
-    <div class="who"><span><b>${esc(state.me.full_name)}</b>${OPEN_UI ? '' : ' · ' + esc(state.me.role === 'developer' ? 'Developer' : 'Staff')}</span></div>
+    <div class="who"><span><b>${esc(state.me.full_name)}</b>${OPEN_UI ? '' : ' · ' + esc(state.me.role === 'developer' ? 'Supervisor' : 'Staff')}</span></div>
   </div></header>
   <main class="band"><div class="wrap" id="view">${inner}</div></main>`;
 }
@@ -726,7 +726,7 @@ async function dashView() {
   const avg = total / Math.max(1, weekly ? series.length : days.length);
   const fmtH = h => h < 24 ? Math.round(h) + ' h' : (h / 24).toFixed(1) + ' days';
   const title = peak[1] ? `Busiest ${per}: ${weekly ? 'week of ' : ''}${fmtDay(peak[0])}, with ${peak[1]} complaints` : 'No complaints in this period';
-  return `<div class="bar"><div>${OPEN_UI ? '' : '<p class="hint" style="margin:0 0 4px;color:var(--red);font-weight:600">Developer only</p>'}<h1>${esc(title)}</h1></div>
+  return `<div class="bar"><div>${OPEN_UI ? '' : '<p class="hint" style="margin:0 0 4px;color:var(--red);font-weight:600">Supervisor only</p>'}<h1>${esc(title)}</h1></div>
     <div class="seg" role="group" aria-label="Period">${[7, 30, 90, 365].map(n => `<button type="button" class="small" data-range="${n}" aria-pressed="${state.range === n}">${n === 365 ? '12 months' : n + ' days'}</button>`).join('')}</div></div>
   <p class="hint">${esc(fmtD(from))} to ${esc(fmtD(to))}, by the day each complaint was received.</p>
   <div class="kpis" style="margin-top:14px">
@@ -751,7 +751,7 @@ async function dashView() {
   </div>
   <section class="sec"><div class="head"><h2>How the data is stored</h2><p>The PostgreSQL tables behind the app</p></div>
     <div class="schema">
-      <div><h3>staff</h3><code>id, staff_no, full_name, email, unit, role (staff or developer), password_hash, active, created_at, last_login_at</code></div>
+      <div><h3>staff</h3><code>id, staff_no, full_name, email, unit, role, password_hash, active, created_at, last_login_at</code></div>
       <div><h3>complaints</h3><code>id, ref_no, received_at, channel, inbox_email, sender_email, complainant_name, msisdn, alt_phone, state, operator, device_make, device_model, imei1, imei2, notice_date, category, description, priority, status, assigned_to, resolution_code, resolution_notes, reply_sent, resolved_at, resolved_by, created_by, created_at, updated_at</code></div>
       <div><h3>audit_log</h3><code>id, at, staff_id, action, complaint_id, changes (old and new values), note</code></div>
       <div><h3>Lookup tables</h3><code>complaint_categories, resolution_codes, operators (code, label, sort)</code></div>
@@ -762,15 +762,15 @@ async function dashView() {
 async function staffView() {
   const list = await API.staffList();
   const office = await API.officeStatus();
-  return `<div class="bar"><div>${OPEN_UI ? '' : '<p class="hint" style="margin:0 0 4px;color:var(--red);font-weight:600">Developer only</p>'}<h1>Staff accounts</h1></div></div>
+  return `<div class="bar"><div>${OPEN_UI ? '' : '<p class="hint" style="margin:0 0 4px;color:var(--red);font-weight:600">Supervisor only</p>'}<h1>Staff accounts</h1></div></div>
   ${OPEN_UI ? '<p class="hint" style="margin-top:14px">There is no sign-in: anyone with the link can use every screen.</p>' : NAMES_UI ? '' : office.from_env ? '<div class="sec" style="margin-top:14px"><div class="head"><h2>Office passcode</h2><p>Set in the hosting settings (OFFICE_PASSCODE). Change it there; saving it signs every staff member out.</p></div></div>' : `<form id="ocform" class="sec" novalidate style="margin-top:14px"><div class="head"><h2>Office passcode</h2><p>${office.set ? 'Set. Changing it signs every staff member out.' : '<span class="late">Not set yet. Staff cannot get in until you set it.</span>'}</p></div>
     <div class="grid"><label for="oc_new">${office.set ? 'New office passcode' : 'Office passcode'}<input id="oc_new" type="password" autocomplete="new-password"><span class="hint">At least 6 characters. Share it with PHZO staff in person.</span></label></div>
     <div class="err" id="oc_err" role="alert"></div><button type="submit">${office.set ? 'Change passcode' : 'Set passcode'}</button></form>`}
   <h2 style="margin-top:8px">People</h2>
-  <p class="hint">${OPEN_UI ? 'Everyone on this list can pick their name and use the app.' : NAMES_UI ? 'Staff pick their name from this list to get in; there is no passcode. Developers sign in with email and password.' : 'Staff get in with the office passcode and pick their name from this list. Developers sign in with email and password.'} Switch a person off when they leave; their past entries keep their name.</p>
+  <p class="hint">${OPEN_UI ? 'Everyone on this list can pick their name and use the app.' : NAMES_UI ? 'Staff pick their name from this list to get in; there is no passcode. Supervisors sign in with email and password.' : 'Staff get in with the office passcode and pick their name from this list. Supervisors sign in with email and password.'} Switch a person off when they leave; their past entries keep their name.</p>
   <table class="tbl stack" style="margin-top:10px"><thead><tr><th>Name</th><th>Email and entry</th><th>Role</th><th>Last sign-in</th><th>Account</th></tr></thead><tbody>
   ${list.map(s => `<tr><td><b>${esc(s.full_name)}</b><span class="sub">${esc([s.staff_no, s.unit].filter(Boolean).join(' · '))}</span></td><td>${esc(s.email || 'None')}${OPEN_UI ? '' : `<span class="sub">${s.role === 'developer' ? 'Email and password' : NAMES_UI ? 'Picks their name' : 'Office passcode'}</span>`}</td>
-    <td><select aria-label="Role for ${esc(s.full_name)}" data-role="${esc(s.id)}" style="min-width:130px">${opts([['staff', 'Staff'], ['developer', 'Developer']], s.role)}</select></td>
+    <td><select aria-label="Role for ${esc(s.full_name)}" data-role="${esc(s.id)}" style="min-width:130px">${opts([['staff', 'Staff'], ['developer', 'Supervisor']], s.role)}</select></td>
     <td>${esc(s.last_login_at ? fmtDT(s.last_login_at) : 'Never')}</td>
     <td style="white-space:nowrap"><button type="button" class="small ${s.active ? 'ghost' : ''}" data-toggle="${esc(s.id)}" data-on="${s.active}">${s.active ? 'Switch off' : 'Switch on'}</button> ${s.role === 'developer' ? `<button type="button" class="small ghost" data-pw="${esc(s.id)}">New password</button>` : ''}</td></tr>`).join('')}
   </tbody></table>
@@ -779,10 +779,10 @@ async function staffView() {
     <div class="grid">
       <label for="s_full_name">Full name<input id="s_full_name" name="full_name"></label>
       <label for="s_staff_no">Staff number<input id="s_staff_no" name="staff_no"><span class="hint">Optional</span></label>
-      <label for="s_email">Email<input id="s_email" name="email" type="email"><span class="hint">Needed for developers only</span></label>
+      <label for="s_email">Email<input id="s_email" name="email" type="email"><span class="hint">Needed for supervisors only</span></label>
       <label for="s_unit">Unit<input id="s_unit" name="unit" placeholder="Consumer Affairs"></label>
-      <label for="s_role">Role<select id="s_role" name="role">${opts([['staff', 'Staff'], ['developer', 'Developer']], 'staff')}</select></label>
-      <label for="s_pw">Password<input id="s_pw" name="password" type="password" autocomplete="new-password"><span class="hint">${OPEN_UI ? "Not used while the app has no sign-in." : (NAMES_UI ? "Developers only, at least 8 characters. Staff just pick their name." : "Developers only, at least 8 characters. Staff use the office passcode.")}</span></label>
+      <label for="s_role">Role<select id="s_role" name="role">${opts([['staff', 'Staff'], ['developer', 'Supervisor']], 'staff')}</select></label>
+      <label for="s_pw">Password<input id="s_pw" name="password" type="password" autocomplete="new-password"><span class="hint">${OPEN_UI ? "Not used while the app has no sign-in." : (NAMES_UI ? "Supervisors only, at least 8 characters. Staff just pick their name." : "Supervisors only, at least 8 characters. Staff use the office passcode.")}</span></label>
     </div>
     <div class="err" id="s_err" role="alert"></div><button type="submit">Add staff member</button></form>`;
 }
@@ -791,7 +791,7 @@ async function staffView() {
 async function auditView() {
   const list = await API.audit();
   const what = { sign_in: 'Signed in with password', sign_in_failed: 'Failed sign-in', office_unlock: 'Office passcode entered', office_failed: 'Wrong office passcode', office_enter: 'Picked name and started', passcode_change: 'Changed office passcode', sign_out: 'Signed out', create: 'Logged complaint', update: 'Changed complaint', note: 'Added note', staff_create: 'Added staff', staff_update: 'Changed staff account' };
-  return `<div class="bar"><div>${OPEN_UI ? '' : '<p class="hint" style="margin:0 0 4px;color:var(--red);font-weight:600">Developer only</p>'}<h1>Audit log</h1></div></div>
+  return `<div class="bar"><div>${OPEN_UI ? '' : '<p class="hint" style="margin:0 0 4px;color:var(--red);font-weight:600">Supervisor only</p>'}<h1>Audit log</h1></div></div>
   <p class="hint">The latest 300 actions. Entries are never edited or removed.</p>
   <table class="tbl stack"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Complaint</th><th>Details</th></tr></thead><tbody>
   ${list.map(a => `<tr><td style="white-space:nowrap">${esc(fmtDT(a.at))}</td><td>${esc(a.staff_name || 'Unknown')}</td><td${/failed/.test(a.action) ? ' class="late"' : ''}>${esc(what[a.action] || a.action)}</td><td>${esc(a.ref_no)}</td>

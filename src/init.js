@@ -26,11 +26,11 @@ async function init() {
       // Without ADMIN_PASSWORD the developer signs in with the office passcode.
       const pw = process.env.ADMIN_PASSWORD || process.env.OFFICE_PASSCODE || '';
       if (email && pw.length >= (process.env.ADMIN_PASSWORD ? 8 : 6)) {
-        const name = process.env.ADMIN_NAME || 'App Developer', hash = await bcrypt.hash(pw, 10);
+        const name = process.env.ADMIN_NAME || 'App Supervisor', hash = await bcrypt.hash(pw, 10);
         // If the developer is already on the staff list by name, turn that row into the developer.
         const same = (await c.query('SELECT id FROM staff WHERE lower(full_name)=lower($1) AND email IS NULL ORDER BY id LIMIT 1', [name])).rows[0];
         if (same) await c.query("UPDATE staff SET email=$2, role='developer', password_hash=$3, active=TRUE WHERE id=$1", [same.id, email, hash]);
-        else await c.query(`INSERT INTO staff (staff_no,full_name,email,unit,role,password_hash) VALUES (NULL,$1,$2,'Developer','developer',$3)
+        else await c.query(`INSERT INTO staff (staff_no,full_name,email,unit,role,password_hash) VALUES (NULL,$1,$2,'Supervisor','developer',$3)
                        ON CONFLICT (email) DO UPDATE SET role='developer', active=TRUE`, [name, email, hash]);
         console.log('Developer account created for', email);
       } else {
