@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PHZO device checker complaints</title>
-<meta name="claude:search" content="A staff app for logging and resolving subscriber complaints about device registration and verification notices. Staff pick their name, record each complaint received by email, assign it, and mark it resolved, with a daily worklist of overdue and new items. A developer-only dashboard shows how often complaints arrive by day, type, network and state. Looks like a stark black and white timetable with red highlights; a help desk or ticket tracker.">
+<meta name="claude:search" content="A staff app for logging and resolving subscriber complaints about device registration and verification notices. Staff enter a shared office passcode and pick their name, record each complaint received by email, assign it, and mark it resolved, with a daily worklist of overdue and new items. A developer-only dashboard shows how often complaints arrive by day, type, network and state. Looks like a stark black and white timetable with red highlights; a help desk or ticket tracker.">
 <!--APP_CONFIG-->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -118,6 +118,7 @@ legend{font-weight:800;font-stretch:112%;font-size:18px;padding:0 8px 0 0}
 .seg{display:flex;flex-wrap:wrap;gap:0}
 .seg button{background:transparent;color:var(--ink);border-width:1.5px;margin-right:-1.5px}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.entry-tabs{margin-bottom:14px}.entry-tabs button{flex:1;min-width:120px}
 .ok{color:var(--ok);font-weight:600}
 .scroll{overflow-x:auto}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;font-weight:600;z-index:40;max-width:calc(100% - 32px)}
@@ -135,7 +136,7 @@ legend{font-weight:800;font-stretch:112%;font-size:18px;padding:0 8px 0 0}
 {
 const CFG = window.APP_CONFIG || { mode: 'demo' };
 const DEMO = CFG.mode !== 'server';
-const OPEN_UI = DEMO || CFG.access === 'open'; // no passcode, no sign-in: people pick their name
+const OPEN_UI = CFG.access === 'open'; // no passcode, no sign-in: people pick their name
 const TZ = 'Africa/Lagos';
 
 /* ---------- lookups (keep in step with src/lookups.js) ---------- */
@@ -455,18 +456,18 @@ function signInView() {
   let panel;
   if (state.entry === 'dev') {
     panel = `<form id="login" autocomplete="on" novalidate>
-      <h2>Developer sign-in</h2>
+      <h2>Developer</h2>
       <label for="li_email">Email<input id="li_email" name="email" type="email" autocomplete="username" required></label>
       <label for="li_pw">Password<input id="li_pw" name="password" type="password" autocomplete="current-password" required></label>
       <div class="err" id="li_err" role="alert"></div>
+      <div class="hint">For the developer only. This opens the dashboard, staff accounts and audit log.</div>
       <button type="submit" id="li_go">Sign in</button>
-      <button type="button" class="ghost" data-entry="office">Back to office entry</button>
     </form>${DEMO ? `<p class="hint">Demo developer: developer@phzo.example with the password Demo@2026.</p>` : ''}`;
   } else if (!o.set) {
     panel = `<div class="sec"><h2>Office entry</h2><p>The office passcode has not been set yet. The developer sets it under Staff accounts after signing in.</p>${o.error ? `<p class="err">${esc(o.error)}</p>` : ''}</div>`;
   } else if (!o.unlocked) {
     panel = `<form id="unlock" novalidate>
-      <h2>Office entry</h2>
+      <h2>Staff entry</h2>
       <label for="op_code">Office passcode<input id="op_code" name="passcode" type="password" autocomplete="off" required></label>
       <div class="hint">The one passcode shared by PHZO staff.${DEMO ? ' In this demo it is PHZO2026.' : ''}</div>
       <div class="err" id="op_err" role="alert">${o.error ? esc(o.error) : ''}</div>
@@ -490,14 +491,13 @@ function signInView() {
       <button type="button" class="ghost" id="lockNow">Lock this computer</button>
     </form>`;
   }
+  const tabs = OPEN_UI ? '' : `<div class="seg entry-tabs" role="tablist" aria-label="Who is entering">${[['office', 'Staff'], ['dev', 'Developer']].map(([v, t]) => `<button type="button" role="tab" data-entry="${v}" aria-selected="${state.entry === v}" aria-pressed="${state.entry === v}">${t}</button>`).join('')}</div>`;
   return `<main class="band"><div class="wrap signin">
     <div><p class="hint" style="font-size:15px">NCC Port Harcourt Zonal Office</p>
       <div class="big">Device checker complaints<span>.</span></div>
       <p style="max-width:34em;margin-top:22px">Log every complaint about the device registration and verification notices, work it through, and close it the same or next day. ${OPEN_UI ? 'Pick your name so each entry carries it.' : 'Enter the office passcode, then pick your name so each entry carries it.'}</p>
       <p class="hint">${esc(fmtDay(k))} ${esc(k.slice(0, 4))}</p></div>
-    <div>${panel}
-    ${state.entry !== 'dev' && !OPEN_UI ? `<p style="margin-top:22px"><button type="button" class="ghost small" data-entry="dev">Developer sign-in</button></p>` : ''}
-    </div></div></main>`;
+    <div>${tabs}${panel}</div></div></main>`;
 }
 
 /* ---------- shell ---------- */
@@ -762,7 +762,7 @@ async function staffView() {
   const list = await API.staffList();
   const office = await API.officeStatus();
   return `<div class="bar"><div>${OPEN_UI ? '' : '<p class="hint" style="margin:0 0 4px;color:var(--red);font-weight:600">Developer only</p>'}<h1>Staff accounts</h1></div></div>
-  ${OPEN_UI ? '<p class="hint" style="margin-top:14px">There is no sign-in: anyone with the link can use every screen.</p>' : `<form id="ocform" class="sec" novalidate style="margin-top:14px"><div class="head"><h2>Office passcode</h2><p>${office.set ? 'Set. Changing it signs every staff member out.' : '<span class="late">Not set yet. Staff cannot get in until you set it.</span>'}</p></div>
+  ${OPEN_UI ? '<p class="hint" style="margin-top:14px">There is no sign-in: anyone with the link can use every screen.</p>' : office.from_env ? '<div class="sec" style="margin-top:14px"><div class="head"><h2>Office passcode</h2><p>Set in the hosting settings (OFFICE_PASSCODE). Change it there; saving it signs every staff member out.</p></div></div>' : `<form id="ocform" class="sec" novalidate style="margin-top:14px"><div class="head"><h2>Office passcode</h2><p>${office.set ? 'Set. Changing it signs every staff member out.' : '<span class="late">Not set yet. Staff cannot get in until you set it.</span>'}</p></div>
     <div class="grid"><label for="oc_new">${office.set ? 'New office passcode' : 'Office passcode'}<input id="oc_new" type="password" autocomplete="new-password"><span class="hint">At least 6 characters. Share it with PHZO staff in person.</span></label></div>
     <div class="err" id="oc_err" role="alert"></div><button type="submit">${office.set ? 'Change passcode' : 'Set passcode'}</button></form>`}
   <h2 style="margin-top:8px">People</h2>

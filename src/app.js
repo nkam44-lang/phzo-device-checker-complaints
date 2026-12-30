@@ -10,10 +10,10 @@ const L = require('./lookups');
 const { init } = require('./init');
 
 const TZ = 'Africa/Lagos';
-// Open by default: no passcode and no developer sign-in; people only pick their name,
-// and every screen, the dashboard included, is open to anyone with the link.
-// ACCESS_MODE=passcode brings back the office passcode and developer sign-in.
-const OPEN = process.env.ACCESS_MODE !== 'passcode';
+// Staff get in with the shared office passcode and pick their name; developers sign in
+// with email and password. ACCESS_MODE=open turns all of that off: people only pick
+// their name, and every screen, the dashboard included, is open to anyone with the link.
+const OPEN = process.env.ACCESS_MODE === 'open';
 const ACTIVE = ['open', 'in_progress', 'escalated'];
 const DONE = ['resolved', 'closed'];
 const FIELDS = ['received_at', 'channel', 'inbox_email', 'sender_email', 'complainant_name', 'msisdn', 'alt_phone', 'state', 'operator', 'device_make', 'device_model', 'imei1', 'imei2', 'notice_date', 'category', 'description', 'priority', 'status', 'assigned_to', 'resolution_code', 'resolution_notes', 'reply_sent'];
@@ -180,7 +180,7 @@ api.get('/office', async (req, res) => {
   const o = await officeState();
   const unlocked = await officeOpen(req);
   const staff = unlocked ? (await q("SELECT id, full_name FROM staff WHERE active AND role='staff' ORDER BY full_name")).rows : [];
-  res.json({ set: o.set, unlocked, staff });
+  res.json({ set: o.set, unlocked, staff, from_env: !!process.env.OFFICE_PASSCODE });
 });
 api.post('/office/unlock', async (req, res) => {
   const key = 'office|' + req.ip;
@@ -209,6 +209,7 @@ api.post('/office/enter', async (req, res) => {
   res.json({ user: { ...pubStaff(s), via: 'office', open: OPEN } });
 });
 api.put('/office/passcode', auth, developer, async (req, res) => {
+  if (process.env.OFFICE_PASSCODE) return bad(res, 'The passcode is set by OFFICE_PASSCODE in the hosting settings. Change it there.', 409);
   const p = String(req.body.passcode || '');
   if (p.length < 6) return bad(res, 'The office passcode needs at least 6 characters.');
   await q("INSERT INTO settings (key,value,updated_at) VALUES ('office_passcode',$1,$2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=EXCLUDED.updated_at", [await bcrypt.hash(p, 10), new Date()]);

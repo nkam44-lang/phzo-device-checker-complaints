@@ -34,6 +34,14 @@ async function init() {
       }
     }
 
+    // OFFICE_PASSCODE in the hosting settings sets the shared staff passcode (stored hashed).
+    const code = process.env.OFFICE_PASSCODE || '';
+    if (code.length >= 6) {
+      const cur = (await c.query("SELECT value FROM settings WHERE key='office_passcode'")).rows[0];
+      if (!cur || !(await bcrypt.compare(code, cur.value)))
+        await c.query("INSERT INTO settings (key,value,updated_at) VALUES ('office_passcode',$1,$2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=EXCLUDED.updated_at", [await bcrypt.hash(code, 10), new Date()]);
+    } else if (code) console.warn('OFFICE_PASSCODE must be at least 6 characters; ignored.');
+
     for (const name of require('./staff-list'))
       await c.query(`INSERT INTO staff (full_name, role) SELECT $1, 'staff' WHERE NOT EXISTS (SELECT 1 FROM staff WHERE lower(full_name)=lower($1))`, [name]);
 
