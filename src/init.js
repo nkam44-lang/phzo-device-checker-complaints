@@ -116,7 +116,7 @@ async function seedSample(c) {
       const year = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos', year: 'numeric' }).format(recv);
       const ins = await c.query(`INSERT INTO complaints (ref_no,received_at,channel,inbox_email,sender_email,complainant_name,msisdn,state,operator,device_make,device_model,imei1,category,description,status,assigned_to,resolution_code,resolution_notes,reply_sent,resolved_at,resolved_by,created_by,created_at,updated_at)
         VALUES ($1,$2::timestamptz,'email',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19::timestamptz,$20,$15,$2::timestamptz,COALESCE($19::timestamptz,$2::timestamptz)) RETURNING id`,
-        [`PHZO-DC-${year}-${String(seq).padStart(5, '0')}`, recv, process.env.INBOX_EMAIL || 'devicechecker.phzo@example.org', name.toLowerCase().replace(' ', '.') + '@example.com', name,
+        [`PHZO-DC-${year}-${String(seq).padStart(5, '0')}`, recv, null, name.toLowerCase().replace(' ', '.') + '@example.com', name,
           pre[op] + '555' + String(Math.floor(r() * 1e4)).padStart(4, '0'), pick(states), op, make, model, imei(), cat,
           'Sample complaint about the device checker notice (made-up data).', done ? 'resolved' : pick(['open', 'in_progress']), who,
           done ? res[cat] : null, done ? 'Sample resolution note.' : null, done, resolvedAt, done ? who : null]);

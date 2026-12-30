@@ -166,7 +166,7 @@ const RES = [
 ];
 const OPS = [['mtn', 'MTN'], ['airtel', 'Airtel'], ['glo', 'Glo'], ['9mobile', '9mobile'], ['other', 'Other or unknown']];
 const STATES = ['Rivers', 'Bayelsa', 'Delta', 'Akwa Ibom', 'Cross River', 'Edo', 'Other'].map(s => [s, s]);
-const CH = [['email', 'Email'], ['walk_in', 'Walk-in'], ['phone', 'Phone call'], ['letter', 'Letter'], ['social', 'Social media']];
+const CH = [['email', 'Email'], ['sms', 'Text message (SMS)'], ['walk_in', 'Walk-in'], ['phone', 'Phone call'], ['letter', 'Letter'], ['social', 'Social media']];
 const PRI = [['normal', 'Normal'], ['high', 'High'], ['low', 'Low']];
 const STATUS = [['open', 'Open'], ['in_progress', 'In progress'], ['escalated', 'Escalated'], ['resolved', 'Resolved'], ['closed', 'Closed']];
 const ACTIVE = ['open', 'in_progress', 'escalated'];
@@ -206,7 +206,7 @@ function validate(c, isNew) {
 
 /* ---------- demo backend: runs in this browser with made-up data ---------- */
 const Demo = (() => {
-  const KEY = 'phzo-dcc-demo-v2', SKEY = 'phzo-dcc-uid', AKEY = 'phzo-dcc-as', OKEY = 'phzo-dcc-office', VKEY = 'phzo-dcc-via';
+  const KEY = 'phzo-dcc-demo-v3', SKEY = 'phzo-dcc-uid', AKEY = 'phzo-dcc-as', OKEY = 'phzo-dcc-office', VKEY = 'phzo-dcc-via';
   let db = null, uid = null, officeAt = null, via = null, asStaff = false;
   const OFFICE = 'PHZO2026';
   const PW = 'Demo@2026';
@@ -260,11 +260,11 @@ const Demo = (() => {
         const name = pick(first) + ' ' + pick(last);
         const worker = back > 60 && r() < .3 ? 5 : pick(workers.slice(0, 6));
         const mailbox = r() < .82;
-        const ch = mailbox ? 'email' : pick(['walk_in', 'phone', 'letter', 'social']);
+        const ch = mailbox ? 'email' : pick(['sms', 'sms', 'walk_in', 'phone', 'letter', 'social']);
         const c = {
           id: n, ref_no: `PHZO-DC-${k.slice(0, 4)}-${String(n).padStart(5, '0')}`,
           received_at: recv.toISOString(), channel: ch,
-          inbox_email: ch === 'email' ? 'devicechecker.phzo@example.org' : '',
+          inbox_email: ch === 'sms' ? 'Sample code' : '',
           sender_email: ch === 'email' ? name.toLowerCase().replace(' ', '.') + '@example.com' : '',
           complainant_name: name, msisdn: opPre[op] + '555' + String(Math.floor(r() * 10000)).padStart(4, '0'), alt_phone: '',
           state: pick(stW), operator: op, device_make: make, device_model: pick(models[make]),
@@ -593,7 +593,7 @@ async function listView() {
 const FORM = [
   ['received_at', 'Date and time received', 'datetime', null, 1],
   ['channel', 'How it came in', 'select', CH],
-  ['inbox_email', 'NCC address it came to', 'email', null, 0, 'The office mailbox the email reached'],
+  ['inbox_email', 'NCC short code Text was received', 'text', null, 0, 'The NCC short code the subscriber texted'],
   ['sender_email', 'Complainant email', 'email'],
   ['complainant_name', 'Complainant name', 'text', null, 1],
   ['msisdn', 'Phone number that got the notice', 'tel', null, 1, '11 digits, like 08035550142'],
@@ -641,7 +641,7 @@ function readForm(form) {
 }
 function newView() {
   const d = state.draft || {};
-  const c = { received_at: d.received_at || new Date().toISOString(), channel: 'email', inbox_email: DEMO ? 'devicechecker.phzo@example.org' : (CFG.inbox || ''), priority: 'normal', status: 'open', assigned_to: state.me.id, ...d };
+  const c = { received_at: d.received_at || new Date().toISOString(), channel: 'email', inbox_email: '', priority: 'normal', status: 'open', assigned_to: state.me.id, ...d };
   return `<div class="bar"><h1>Log a complaint</h1><p class="hint">Fields marked <span class="late">*</span> are needed. The reference number is given when you save.</p></div>
   <form id="cform" novalidate style="margin-top:18px">${datalist}
     <fieldset><legend>Complaint and complainant</legend><div class="grid">${FORM.map(x => field('n', c, x)).join('')}</div></fieldset>

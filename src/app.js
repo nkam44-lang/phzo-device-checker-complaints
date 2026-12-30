@@ -86,7 +86,7 @@ function clean(input) {
     v = v == null ? '' : String(v).trim().slice(0, k === 'description' || k === 'resolution_notes' ? 5000 : 200);
     if (k === 'msisdn' || k === 'alt_phone') v = normPhone(v);
     if (k === 'imei1' || k === 'imei2') v = v.replace(/\D/g, '');
-    if (k === 'sender_email' || k === 'inbox_email') v = v.toLowerCase();
+    if (k === 'sender_email') v = v.toLowerCase();
     o[k] = v === '' ? null : v;
   }
   if (o.received_at) { const d = new Date(o.received_at); o.received_at = isNaN(d) ? 'bad' : d.toISOString(); }

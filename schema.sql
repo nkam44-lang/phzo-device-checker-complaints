@@ -55,8 +55,8 @@ CREATE TABLE IF NOT EXISTS complaints (
   ref_no            TEXT NOT NULL UNIQUE,                 -- e.g. PHZO-DC-2026-00042
   received_at       TIMESTAMPTZ NOT NULL,
   channel           TEXT NOT NULL DEFAULT 'email'
-                    CHECK (channel IN ('email','walk_in','phone','letter','social')),
-  inbox_email       TEXT,                                 -- NCC address it came to
+                    CHECK (channel IN ('email','sms','walk_in','phone','letter','social')),
+  inbox_email       TEXT,                                 -- NCC short code the text was received on (column name kept)
   sender_email      TEXT,                                 -- complainant's address
   complainant_name  TEXT NOT NULL,
   msisdn            TEXT NOT NULL,                        -- line that got the notice, 11 digits
@@ -83,6 +83,10 @@ CREATE TABLE IF NOT EXISTS complaints (
   created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at        TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- Text messages to an NCC short code (added Dec 2026).
+ALTER TABLE complaints DROP CONSTRAINT IF EXISTS complaints_channel_check;
+ALTER TABLE complaints ADD CONSTRAINT complaints_channel_check CHECK (channel IN ('email','sms','walk_in','phone','letter','social'));
+
 CREATE INDEX IF NOT EXISTS complaints_received_idx ON complaints (received_at);
 CREATE INDEX IF NOT EXISTS complaints_status_idx   ON complaints (status);
 CREATE INDEX IF NOT EXISTS complaints_msisdn_idx   ON complaints (msisdn);

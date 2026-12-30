@@ -23,7 +23,7 @@ module.exports = {
   ],
   operators: [['mtn', 'MTN'], ['airtel', 'Airtel'], ['glo', 'Glo'], ['9mobile', '9mobile'], ['other', 'Other or unknown']],
   states: ['Rivers', 'Bayelsa', 'Delta', 'Akwa Ibom', 'Cross River', 'Edo', 'Other'],
-  channels: ['email', 'walk_in', 'phone', 'letter', 'social'],
+  channels: ['email', 'sms', 'walk_in', 'phone', 'letter', 'social'],
   priorities: ['low', 'normal', 'high'],
   statuses: ['open', 'in_progress', 'escalated', 'resolved', 'closed']
 };
