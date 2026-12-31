@@ -336,7 +336,7 @@ api.get('/dashboard', auth, developer, async (req, res) => {
   const day = /^\d{4}-\d{2}-\d{2}$/;
   const to = day.test(req.query.to || '') ? req.query.to : lagosDay(Date.now());
   const from = day.test(req.query.from || '') ? req.query.from : lagosDay(Date.now() - 29 * 864e5);
-  const { rows } = await q(`SELECT c.received_at, c.resolved_at, c.category, c.operator, c.state, c.channel, c.status, c.assigned_to, s.full_name AS assigned_name
+  const { rows } = await q(`SELECT c.ref_no, c.received_at, c.resolved_at, c.category, c.operator, c.state, c.channel, c.status, c.assigned_to, s.full_name AS assigned_name
     FROM complaints c LEFT JOIN staff s ON s.id=c.assigned_to
     WHERE (c.received_at AT TIME ZONE '${TZ}')::date BETWEEN $1::date AND $2::date`, [from, to]);
   res.json(rows);
@@ -350,6 +350,13 @@ api.use((req, res) => bad(res, 'Not found.', 404));
 app.use('/api', api);
 
 /* ---------- front end ---------- */
+// The Word and PowerPoint libraries the report buttons load, served from the app itself.
+const VENDOR = { 'docx.js': ['docx', 'build', 'index.umd.js'], 'pptxgen.js': ['pptxgenjs', 'dist', 'pptxgen.bundle.js'] };
+app.get('/vendor/:file', (req, res, next) => {
+  const v = VENDOR[req.params.file]; if (!v) return next();
+  res.set('Cache-Control', 'public, max-age=86400');
+  res.type('application/javascript').sendFile(path.join(__dirname, '..', 'node_modules', ...v));
+});
 const page = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8')
   .replace('<!--APP_CONFIG-->', `<script>window.APP_CONFIG=${JSON.stringify({ mode: 'server', access: OPEN ? 'open' : NAMES ? 'names' : 'passcode', inbox: process.env.INBOX_EMAIL || '' }).replace(/</g, '\\u003c')}</script>`);
 app.get(/^(?!\/api).*/, (req, res) => res.type('html').send(page));

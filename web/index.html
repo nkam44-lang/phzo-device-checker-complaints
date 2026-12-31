@@ -34,6 +34,7 @@ nav .out{margin-left:auto;border:2px solid var(--ink);border-radius:0;padding:0 
 .who b{color:var(--ink)}
 button,.btn{font:600 15px Archivo,sans-serif;min-height:44px;padding:0 18px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer;border-radius:0}
 button.ghost{background:transparent;color:var(--ink)}
+.repbtns{display:flex;flex-wrap:wrap;gap:10px}
 button.red{background:var(--red);border-color:var(--red);color:#fff}
 button.small{min-height:36px;padding:0 12px;font-size:14px}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--red);outline-offset:2px}
@@ -388,7 +389,7 @@ const Demo = (() => {
     async dashboard(from, to) {
       need('developer');
       return db.complaints.filter(c => { const k = dayKey(c.received_at); return k >= from && k <= to; })
-        .map(c => ({ received_at: c.received_at, resolved_at: c.resolved_at, category: c.category, operator: c.operator, state: c.state, channel: c.channel, status: c.status, assigned_to: c.assigned_to, assigned_name: nameOf(c.assigned_to) }));
+        .map(c => ({ ref_no: c.ref_no, received_at: c.received_at, resolved_at: c.resolved_at, category: c.category, operator: c.operator, state: c.state, channel: c.channel, status: c.status, assigned_to: c.assigned_to, assigned_name: nameOf(c.assigned_to) }));
     },
     async addStaff(s) {
       need('developer');
@@ -713,9 +714,110 @@ function bindImei(form) {
 }
 
 /* ---------- developer: dashboard ---------- */
-async function dashView() {
-  const to = todayKey(), from = addDays(to, -(state.range - 1));
-  const rowsD = await API.dashboard(from, to);
+/* ---------- Word and PowerPoint reports ---------- */
+// The two libraries load only when someone asks for a report.
+// The live app serves the two libraries itself; the prototype page takes the same versions from the npm CDN.
+const LIB = DEMO ? { docx: 'https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js', pptx: 'https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js' } : { docx: '/vendor/docx.js', pptx: '/vendor/pptxgen.js' };
+const plainErr = m => Object.assign(new Error(m), { plain: true });
+const loadLib = (src, name) => window[name] ? Promise.resolve(window[name]) : new Promise((ok, no) => {
+  const sc = document.createElement('script'); sc.src = src;
+  sc.onload = () => window[name] ? ok(window[name]) : no(plainErr('The report tool did not load. Try again.'));
+  sc.onerror = () => { sc.remove(); no(plainErr('The report tool did not load. Check the connection and try again.')); };
+  document.head.append(sc);
+});
+async function saveFile(name, blob) {
+  const dl = DEMO && window.claude && window.claude.use ? await window.claude.use('downloads').catch(() => null) : null;
+  if (dl) {
+    try { await dl.save({ filename: name, data: blob }); return true; }
+    catch (e) { if (e && e.code === 'declined') return false; throw plainErr('This view cannot save files. Open the page in a browser to download the report.'); }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 5000);
+  return true;
+}
+const repName = (S, ext) => `PHZO device checker complaints ${S.from} to ${S.to}.${ext}`;
+const repList = S => S.rows.slice().sort((a, b) => new Date(a.received_at) - new Date(b.received_at));
+const repPeriod = S => `${fmtD(S.from)} to ${fmtD(S.to)}`;
+const repMade = () => `Prepared on ${fmtD(todayKey())} by ${state.me ? state.me.full_name : 'PHZO'} from the PHZO device checker complaint app.`;
+const pct = (n, t) => t ? Math.round(n / t * 100) + '%' : '0%';
+
+async function wordReport(S) {
+  const d = await loadLib(LIB.docx, 'docx');
+  const F = 'Garamond', SZ = 24; // Garamond, size 12, throughout
+  const run = (t, o = {}) => new d.TextRun({ text: String(t ?? ''), font: F, size: SZ, ...o });
+  const para = (t, o = {}) => new d.Paragraph({ children: [run(t, o.run)], spacing: { after: 120 }, ...(o.p || {}) });
+  const head = t => new d.Paragraph({ heading: d.HeadingLevel.HEADING_1, keepNext: true, children: [run(t, { bold: true, color: '0B2545' })], spacing: { before: 280, after: 120 } });
+  const cell = (t, hd, w) => new d.TableCell({ children: [new d.Paragraph({ children: [run(t, { bold: !!hd })] })], shading: hd ? { fill: 'D6E8F8', type: d.ShadingType.CLEAR, color: 'auto' } : undefined, margins: { top: 50, bottom: 50, left: 90, right: 90 } });
+  // Widths in twips, so Word and other editors draw the same columns. A4 less 2 cm margins: 9638 upright, 14570 sideways.
+  const table = (cols, rows, fr, full = 9638) => { const f = fr || cols.map(() => 1), sum = f.reduce((a, b) => a + b, 0), cw = f.map(x => Math.floor(full * x / sum)); return new d.Table({ width: { size: full, type: d.WidthType.DXA }, columnWidths: cw, layout: d.TableLayoutType.FIXED, rows: [new d.TableRow({ tableHeader: true, children: cols.map(c => cell(c, true)) }), ...rows.map(r => new d.TableRow({ cantSplit: true, children: r.map(v => cell(v)) }))] }); };
+  const footer = new d.Footer({ children: [new d.Paragraph({ alignment: d.AlignmentType.CENTER, children: [run('PHZO device checker complaints report, page '), new d.TextRun({ children: [d.PageNumber.CURRENT], font: F, size: SZ }), run(' of '), new d.TextRun({ children: [d.PageNumber.TOTAL_PAGES], font: F, size: SZ })] })] });
+  const list = repList(S);
+  const first = [
+    para('NCC Port Harcourt Zonal Office', { run: { color: '3D5A7C' } }),
+    new d.Paragraph({ children: [run('Device checker complaints report', { bold: true, color: '0B2545' })], spacing: { after: 120 } }),
+    para('Period: ' + repPeriod(S) + '.'),
+    para(repMade(), { run: { italics: true } }),
+    head('Summary'),
+    para(S.title + '.'),
+    table(['Measure', 'Figure'], S.kpis.map(([v, t]) => [t.charAt(0).toUpperCase() + t.slice(1), v]), [3, 1]),
+    head('Complaints per ' + S.per),
+    table([S.weekly ? 'Week starting' : 'Day', 'Complaints'], S.series.map(([k, n]) => [fmtDay(k), String(n)]), [3, 1]),
+  ];
+  for (const [t, data] of S.breakdowns) first.push(head(t), data.length ? table(['Item', 'Complaints', 'Share'], data.map(([l, n]) => [l, String(n), pct(n, S.total)]), [4, 1.2, 1]) : para('None in this period.'));
+  const second = [head('Complaints received in the period'), list.length ? table(['Reference', 'Received', 'Type', 'Network', 'State', 'Status', 'Assigned to'], list.map(r => [r.ref_no || '', fmtDT(r.received_at), lab(CATS, r.category), lab(OPS, r.operator), r.state || '', lab(STATUS, r.status), r.assigned_name || 'Not assigned']), [2.9, 2, 3.8, 1.3, 1.5, 1.3, 2], 14570) : para('None in this period.')];
+  const doc = new d.Document({
+    creator: 'PHZO device checker complaint app', title: 'Device checker complaints report', description: repPeriod(S),
+    styles: { default: { document: { run: { font: F, size: SZ } }, heading1: { run: { font: F, size: SZ, bold: true, color: '0B2545' } } } },
+    sections: [
+      { properties: { page: { size: { width: 11906, height: 16838 }, margin: { top: 1134, bottom: 1134, left: 1134, right: 1134 } } }, footers: { default: footer }, children: first },
+      { properties: { page: { size: { width: 11906, height: 16838, orientation: d.PageOrientation.LANDSCAPE }, margin: { top: 1134, bottom: 1134, left: 1134, right: 1134 } } }, footers: { default: footer }, children: second },
+    ],
+  });
+  return saveFile(repName(S, 'docx'), await d.Packer.toBlob(doc));
+}
+
+async function pptReport(S) {
+  const P = await loadLib(LIB.pptx, 'PptxGenJS');
+  const p = new P(); p.layout = 'LAYOUT_WIDE'; p.title = 'Device checker complaints report';
+  const NAVY = '0B2545', RED = 'C8102E', SKY = 'D6E8F8', GREY = '3D5A7C', FT = 'Arial';
+  const top = (sl, t, sub) => { sl.background = { color: 'FFFFFF' }; sl.addShape(p.ShapeType.rect, { x: 0, y: 0, w: 13.33, h: 0.12, fill: { color: NAVY }, line: { color: NAVY } }); sl.addText(t, { x: 0.5, y: 0.35, w: 12.3, h: 0.8, fontFace: FT, fontSize: 28, bold: true, color: NAVY }); if (sub) sl.addText(sub, { x: 0.5, y: 1.1, w: 12.3, h: 0.4, fontFace: FT, fontSize: 14, color: GREY }); sl.addText('PHZO device checker complaints, ' + repPeriod(S), { x: 0.5, y: 7.0, w: 12.3, h: 0.3, fontFace: FT, fontSize: 10, color: GREY }); };
+  const bars = (sl, title, data, x, y, w, h) => {
+    sl.addText(title, { x, y, w, h: 0.4, fontFace: FT, fontSize: 16, bold: true, color: NAVY });
+    const rows = data.slice(0, 8);
+    if (!rows.length) { sl.addText('None in this period.', { x, y: y + 0.5, w, h: 0.4, fontFace: FT, fontSize: 14, color: GREY }); return; }
+    sl.addChart(p.ChartType.bar, [{ name: 'Complaints', labels: rows.map(r => r[0]).reverse(), values: rows.map(r => r[1]).reverse() }], { x, y: y + 0.4, w, h: h - 0.4, barDir: 'bar', chartColors: [NAVY], catAxisLabelFontSize: 11, catAxisLabelFontFace: FT, valAxisHidden: true, valGridLine: { style: 'none' }, showValue: true, dataLabelFontSize: 11, dataLabelColor: NAVY, dataLabelPosition: 'outEnd', showLegend: false });
+  };
+  // 1. Title
+  let sl = p.addSlide(); sl.background = { color: NAVY };
+  sl.addText('NCC Port Harcourt Zonal Office', { x: 0.7, y: 1.4, w: 12, h: 0.5, fontFace: FT, fontSize: 18, color: SKY });
+  sl.addText('Device checker complaints report', { x: 0.7, y: 2.0, w: 12, h: 1.2, fontFace: FT, fontSize: 44, bold: true, color: 'FFFFFF' });
+  sl.addShape(p.ShapeType.rect, { x: 0.7, y: 3.4, w: 1.2, h: 0.08, fill: { color: RED }, line: { color: RED } });
+  sl.addText(repPeriod(S), { x: 0.7, y: 3.7, w: 12, h: 0.5, fontFace: FT, fontSize: 22, color: 'FFFFFF' });
+  sl.addText(repMade(), { x: 0.7, y: 6.4, w: 12, h: 0.4, fontFace: FT, fontSize: 12, color: SKY });
+  // 2. Key figures
+  sl = p.addSlide(); top(sl, S.title, 'Key figures for ' + repPeriod(S));
+  S.kpis.forEach(([v, t], i) => { const x = 0.5 + (i % 3) * 4.15, y = 1.9 + Math.floor(i / 3) * 2.45; sl.addShape(p.ShapeType.rect, { x, y, w: 3.95, h: 2.2, fill: { color: SKY }, line: { color: SKY } }); sl.addText(v, { x: x + 0.25, y: y + 0.25, w: 3.5, h: 1.0, fontFace: FT, fontSize: 40, bold: true, color: i === 5 && S.open ? RED : NAVY }); sl.addText(t.charAt(0).toUpperCase() + t.slice(1), { x: x + 0.25, y: y + 1.3, w: 3.5, h: 0.6, fontFace: FT, fontSize: 16, color: GREY }); });
+  // 3. Per day or week
+  sl = p.addSlide(); top(sl, 'Complaints per ' + S.per, S.peak[1] ? `The busiest ${S.per} had ${S.peak[1]} complaints` : 'No complaints in this period');
+  sl.addChart(p.ChartType.bar, [{ name: 'Complaints', labels: S.series.map(([k]) => fmtDay(k)), values: S.series.map(x => x[1]) }], { x: 0.5, y: 1.6, w: 12.3, h: 5.2, barDir: 'col', chartColors: [NAVY], catAxisLabelFontSize: 10, catAxisLabelFontFace: FT, valAxisLabelFontSize: 10, valGridLine: { color: 'E2E8F0', style: 'solid', size: 0.5 }, showLegend: false, barGapWidthPct: 40 });
+  // 4 to 6. Breakdowns, two per slide
+  for (let i = 0; i < S.breakdowns.length; i += 2) {
+    sl = p.addSlide(); top(sl, i === 0 ? 'What the complaints were about' : i === 2 ? 'Where and how they came in' : 'When they came in and who handled them');
+    bars(sl, ...S.breakdowns[i], 0.5, 1.5, 6.0, 5.3);
+    if (S.breakdowns[i + 1]) bars(sl, ...S.breakdowns[i + 1], 6.83, 1.5, 6.0, 5.3);
+  }
+  // 7. Still open
+  const open = repList(S).filter(r => ACTIVE.includes(r.status));
+  sl = p.addSlide(); top(sl, open.length ? `${open.length} complaint${open.length === 1 ? '' : 's'} from this period still open` : 'Every complaint from this period is resolved', open.length > 12 ? 'The 12 oldest are listed; the Word report lists them all' : '');
+  if (open.length) {
+    const hd = ['Reference', 'Received', 'Type', 'Status', 'Assigned to'].map(t => ({ text: t, options: { bold: true, fill: { color: SKY }, color: NAVY } }));
+    sl.addTable([hd, ...open.slice(0, 12).map(r => [r.ref_no || '', fmtDT(r.received_at), lab(CATS, r.category), lab(STATUS, r.status), r.assigned_name || 'Not assigned'])], { x: 0.5, y: 1.6, w: 12.3, fontFace: FT, fontSize: 12, color: NAVY, border: { type: 'solid', pt: 0.5, color: 'A9C4E0' }, colW: [2.4, 2.2, 3.5, 1.8, 2.4], rowH: 0.38 });
+  }
+  return saveFile(repName(S, 'pptx'), await p.write({ outputType: 'blob' }));
+}
+
+// Figures for one period, shared by the dashboard and the Word and PowerPoint reports.
+function dashStats(from, to, rowsD) {
   const days = []; for (let k = from; k <= to; k = addDays(k, 1)) days.push(k);
   const weekly = days.length > 45;
   const buckets = new Map();
@@ -732,35 +834,53 @@ async function dashView() {
   const inTarget = done.filter(r => dayKey(r.resolved_at) <= addDays(dayKey(r.received_at), 1)).length;
   const open = rowsD.filter(r => ACTIVE.includes(r.status)).length;
   const count = (key, list) => { const m = new Map(); for (const r of rowsD) { const v = key(r); if (v) m.set(v, (m.get(v) || 0) + 1); } return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([v, n]) => [list ? lab(list, v) : v, n]); };
-  const hbars = (title, data) => { const mx = Math.max(1, ...data.map(d => d[1])); return `<section class="sec"><div class="head"><h3>${esc(title)}</h3></div>${data.length ? data.map(([t, n], i) => `<div class="hb${i === 0 ? ' top' : ''}"><span class="lab">${esc(t)}</span><span class="tr"><i style="width:${(n / mx * 100).toFixed(1)}%"></i></span><b>${n}</b></div>`).join('') : '<div class="empty">None in this period.</div>'}</section>`; };
   const byWd = Array(7).fill(0); for (const r of rowsD) byWd[(new Date(dayKey(r.received_at) + 'T12:00:00+01:00').getUTCDay() + 6) % 7]++;
   const wdNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   const per = weekly ? 'week' : 'day';
   const avg = total / Math.max(1, weekly ? series.length : days.length);
   const fmtH = h => h < 24 ? Math.round(h) + ' h' : (h / 24).toFixed(1) + ' days';
   const title = peak[1] ? `Busiest ${per}: ${weekly ? 'week of ' : ''}${fmtDay(peak[0])}, with ${peak[1]} complaints` : 'No complaints in this period';
+  const kpis = [
+    [String(total), 'complaints received'],
+    [avg.toFixed(1), 'average per ' + per],
+    [(total ? Math.round(done.length / total * 100) : 0) + '%', `resolved (${done.length})`],
+    [(done.length ? Math.round(inTarget / done.length * 100) : 0) + '%', 'resolved by the next day'],
+    [done.length ? fmtH(median) : '0', 'median time to resolve'],
+    [String(open), 'from this period still open'],
+  ];
+  const breakdowns = [
+    ['By complaint type', count(r => r.category, CATS)],
+    ['By network', count(r => r.operator, OPS)],
+    ['By state', count(r => r.state)],
+    ['By day of the week', byWd.map((n, i) => [wdNames[i], n])],
+    ['How complaints were received', count(r => r.channel, CH)],
+    ['Assigned staff', count(r => r.assigned_name || 'Not assigned')],
+  ];
+  return { from, to, rows: rowsD, days, weekly, series, max, peak, total, done, open, per, title, kpis, breakdowns };
+}
+async function dashView() {
+  const to = todayKey(), from = addDays(to, -(state.range - 1));
+  const rowsD = await API.dashboard(from, to);
+  const S = dashStats(from, to, rowsD);
+  state.report = S;
+  const { series, max, peak, total, done, open, per, title } = S;
+  const hbars = (title, data) => { const mx = Math.max(1, ...data.map(d => d[1])); return `<section class="sec"><div class="head"><h3>${esc(title)}</h3></div>${data.length ? data.map(([t, n], i) => `<div class="hb${i === 0 ? ' top' : ''}"><span class="lab">${esc(t)}</span><span class="tr"><i style="width:${(n / mx * 100).toFixed(1)}%"></i></span><b>${n}</b></div>`).join('') : '<div class="empty">None in this period.</div>'}</section>`; };
   return `<div class="bar"><div>${OPEN_UI ? '' : '<p class="hint" style="margin:0 0 4px;color:var(--red);font-weight:600">Supervisor only</p>'}<h1>${esc(title)}</h1></div>
     <div class="seg" role="group" aria-label="Period">${[7, 30, 90, 365].map(n => `<button type="button" class="small" data-range="${n}" aria-pressed="${state.range === n}">${n === 365 ? '12 months' : n + ' days'}</button>`).join('')}</div></div>
   <p class="hint">${esc(fmtD(from))} to ${esc(fmtD(to))}, by the day each complaint was received.</p>
   <div class="kpis" style="margin-top:14px">
-    <div><b>${total}</b><span>complaints received</span></div>
-    <div><b>${avg.toFixed(1)}</b><span>average per ${per}</span></div>
-    <div><b>${total ? Math.round(done.length / total * 100) : 0}%</b><span>resolved (${done.length})</span></div>
-    <div><b>${done.length ? Math.round(inTarget / done.length * 100) : 0}%</b><span>resolved by the next day</span></div>
-    <div><b>${done.length ? fmtH(median) : '0'}</b><span>median time to resolve</span></div>
-    <div><b style="color:${open ? 'var(--red)' : 'inherit'}">${open}</b><span>from this period still open</span></div>
+    ${S.kpis.map(([v, t], i) => `<div><b${i === 5 && open ? ' style="color:var(--red)"' : ''}>${esc(v)}</b><span>${esc(t)}</span></div>`).join('')}
   </div>
+  <section class="sec reports"><div class="head"><h2>Reports</h2><p>Made from the figures and complaints for the period above</p></div>
+    <div class="repbtns"><button type="button" id="repWord">Download Word report</button><button type="button" id="repPpt" class="ghost">Download PowerPoint slides</button></div>
+    <p class="err" id="repErr" role="alert"></p>
+  </section>
   <section class="sec"><div class="head"><h2>Complaints per ${per}</h2><p>The tallest bar is marked in red</p></div>
     <div class="chart" role="img" aria-label="Complaints per ${per}, highest ${peak[1]}">${series.map(([k, n]) => `<div class="${n === peak[1] && n ? 'hi' : ''}" style="height:${(n / max * 100).toFixed(1)}%" title="${esc(fmtDay(k))}: ${n}"></div>`).join('')}</div>
     <div class="axis"><span>${esc(fmtDay(series[0][0]))}</span><span>${esc(fmtDay(series[Math.floor(series.length / 2)][0]))}</span><span>${esc(fmtDay(series[series.length - 1][0]))}</span></div>
   </section>
   <div class="cols">
-    ${hbars('By complaint type', count(r => r.category, CATS))}
-    ${hbars('By network', count(r => r.operator, OPS))}
-    ${hbars('By state', count(r => r.state))}
-    ${hbars('By day of the week', byWd.map((n, i) => [wdNames[i], n]))}
-    ${hbars('How complaints were received', count(r => r.channel, CH))}
-    ${hbars('Assigned staff', count(r => r.assigned_name || 'Not assigned'))}
+    ${S.breakdowns.map(([t, d]) => hbars(t, d)).join('')}
   </div>
   <section class="sec"><div class="head"><h2>How the data is stored</h2><p>The PostgreSQL tables behind the app</p></div>
     <div class="schema">
@@ -872,6 +992,14 @@ function bindShell() {
     };
   }
   document.querySelectorAll('[data-range]').forEach(b => b.onclick = () => { state.range = +b.dataset.range; render(); });
+  for (const [id, fn, label] of [['repWord', wordReport, 'Word report'], ['repPpt', pptReport, 'PowerPoint slides']]) {
+    const btn = document.getElementById(id); if (!btn) continue;
+    btn.onclick = async () => {
+      const err = document.getElementById('repErr'), was = btn.textContent; err.textContent = ''; btn.disabled = true; btn.textContent = 'Making the ' + label + '…';
+      try { if (await fn(state.report)) toast(label + ' ready'); } catch (e) { err.textContent = e && e.plain ? e.message : 'The report could not be made. Try again.'; }
+      btn.disabled = false; btn.textContent = was;
+    };
+  }
   document.querySelectorAll('[data-toggle]').forEach(b => b.onclick = async () => { try { await API.editStaff(b.dataset.toggle, { active: b.dataset.on !== 'true' }); render(); } catch (e) { toast(e.message); } });
   document.querySelectorAll('[data-role]').forEach(s => s.onchange = async () => { try { await API.editStaff(s.dataset.role, { role: s.value }); toast('Role changed'); } catch (e) { toast(e.message); } render(); });
   document.querySelectorAll('[data-pw]').forEach(b => b.onclick = () => {
