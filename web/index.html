@@ -592,7 +592,7 @@ async function listView() {
 /* ---------- complaint form ---------- */
 const FORM = [
   ['received_at', 'Date and time received', 'datetime', null, 1],
-  ['channel', 'How it came in', 'select', CH],
+  ['channel', 'How complaint was received', 'select', CH],
   ['inbox_email', 'NCC code that sent the message', 'text', null, 0, 'The NCC code shown as the sender of the text message'],
   ['sender_email', 'Complainant email', 'email'],
   ['complainant_name', 'Complainant name', 'text', null, 1],
@@ -759,7 +759,7 @@ async function dashView() {
     ${hbars('By network', count(r => r.operator, OPS))}
     ${hbars('By state', count(r => r.state))}
     ${hbars('By day of the week', byWd.map((n, i) => [wdNames[i], n]))}
-    ${hbars('How they came in', count(r => r.channel, CH))}
+    ${hbars('How complaints were received', count(r => r.channel, CH))}
     ${hbars('Assigned staff', count(r => r.assigned_name || 'Not assigned'))}
   </div>
   <section class="sec"><div class="head"><h2>How the data is stored</h2><p>The PostgreSQL tables behind the app</p></div>
